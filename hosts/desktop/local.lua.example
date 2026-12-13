@@ -34,5 +34,5 @@ hl.config({
 })
 
 return {
-    wallpaperNext = home .. "/.local/bin/cycle_wallpaper.sh",
+    wallpaperNext = home .. "/.local/bin/reload_wallpaper.sh",
 }
