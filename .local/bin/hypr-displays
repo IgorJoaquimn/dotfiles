@@ -1,0 +1,1806 @@
+#!/usr/bin/env python3
+"""
+hypr-displays — GTK4/Libadwaita UI for Hyprland Lua monitor layout & workspace assignment.
+Reads live state via `hyprctl`, allows drag-and-drop monitor positioning with edge snapping,
+interactive workspace (1-10) assignment per monitor, named profiles, and persists to
+~/.config/hypr/monitors.lua (compatible with Hyprland 0.57+ Lua config).
+"""
+
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
+HYPR_DIR = Path.home() / ".config" / "hypr"
+MONITORS_LUA = HYPR_DIR / "monitors.lua"
+PROFILES_JSON = HYPR_DIR / "display-profiles.json"
+
+# Tokyo Night accent palette for monitors (RGB 0..1)
+MONITOR_COLORS = [
+    (0.478, 0.635, 0.969),  # Blue   #7aa2f7
+    (0.733, 0.604, 0.969),  # Purple #bb9af7
+    (0.451, 0.855, 0.792),  # Teal   #73daca
+    (0.878, 0.686, 0.408),  # Amber  #e0af68
+    (0.969, 0.463, 0.557),  # Pink   #f7768e
+]
+
+MONITOR_HEX = [
+    "#7aa2f7",
+    "#bb9af7",
+    "#73daca",
+    "#e0af68",
+    "#f7768e",
+]
+
+TRANSFORMS = [
+    (0, "0° (Normal)"),
+    (1, "90°"),
+    (2, "180°"),
+    (3, "270°"),
+]
+
+CSS = """
+window,
+.background {
+    background-color: #16161e;
+    color: #c0caf5;
+}
+
+headerbar {
+    background-color: #16161e;
+    color: #c0caf5;
+    border-bottom: 1px solid rgba(122, 162, 247, 0.16);
+    box-shadow: none;
+    min-height: 44px;
+    padding: 0 8px;
+}
+
+headerbar .title {
+    font-weight: 700;
+    font-size: 13.5px;
+    color: #c0caf5;
+    letter-spacing: 0.2px;
+}
+
+headerbar button,
+dropdown > button,
+.quick-btn {
+    background-color: #1a1b26;
+    background-image: none;
+    color: #c0caf5;
+    border: 1px solid rgba(122, 162, 247, 0.18);
+    border-radius: 7px;
+    box-shadow: none;
+    min-height: 28px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+headerbar button:hover,
+dropdown > button:hover,
+.quick-btn:hover {
+    background-color: #1f2335;
+    border-color: rgba(122, 162, 247, 0.36);
+    color: #c0caf5;
+}
+
+headerbar button:active,
+dropdown > button:active,
+.quick-btn:active {
+    background-color: #24283b;
+    border-color: rgba(122, 162, 247, 0.55);
+}
+
+headerbar button.icon-only {
+    padding: 3px 8px;
+}
+
+headerbar button.danger-icon-btn:hover {
+    color: #f7768e;
+    border-color: rgba(247, 118, 142, 0.42);
+    background-color: rgba(247, 118, 142, 0.10);
+}
+
+headerbar button.suggested-action {
+    background-color: #7aa2f7;
+    background-image: none;
+    color: #16161e;
+    border: 1px solid #7aa2f7;
+    font-weight: 700;
+    padding: 3px 14px;
+    box-shadow: none;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+headerbar button.suggested-action:hover {
+    background-color: #89b4fa;
+    border-color: #89b4fa;
+    color: #16161e;
+}
+
+headerbar button.suggested-action:active {
+    background-color: #6a92e7;
+    border-color: #6a92e7;
+}
+
+.canvas-frame {
+    background-color: #13141c;
+    border-radius: 10px;
+    border: 1px solid rgba(122, 162, 247, 0.18);
+}
+
+list.boxed-list {
+    background-color: #1a1b26;
+    border: 1px solid rgba(122, 162, 247, 0.16);
+    border-radius: 10px;
+    box-shadow: none;
+}
+
+list.boxed-list > row {
+    background-color: transparent;
+    color: #c0caf5;
+    border-bottom: 1px solid rgba(122, 162, 247, 0.10);
+    min-height: 34px;
+    transition: background-color 140ms ease;
+}
+
+list.boxed-list > row box.header {
+    min-height: 36px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+}
+
+list.boxed-list > row.spin {
+    min-height: 34px;
+}
+
+list.boxed-list > row.spin spinbutton {
+    min-height: 26px;
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+list.boxed-list > row.spin spinbutton > text {
+    min-height: 24px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+list.boxed-list > row.spin spinbutton > button {
+    min-height: 24px;
+    min-width: 24px;
+    padding: 0 4px;
+}
+
+list.boxed-list > row:last-child {
+    border-bottom: none;
+}
+
+list.boxed-list > row:hover {
+    background-color: rgba(31, 35, 53, 0.65);
+}
+
+list.boxed-list > row label.title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #c0caf5;
+}
+
+list.boxed-list > row label.subtitle {
+    font-size: 11px;
+    color: #787c99;
+}
+
+preferencesgroup > box > box.header {
+    margin-bottom: 4px;
+}
+
+preferencesgroup > box > box > label.heading,
+.section-heading {
+    color: #c0caf5;
+    font-weight: 700;
+    font-size: 13px;
+}
+
+preferencesgroup > box > box > label.description {
+    color: #787c99;
+    font-size: 11.5px;
+}
+
+spinbutton {
+    font-family: "FiraCode Nerd Font", monospace;
+    font-size: 12px;
+    min-height: 26px;
+    margin-top: 4px;
+    margin-bottom: 4px;
+    padding: 0;
+    background-color: #16161e;
+    color: #c0caf5;
+    border: 1px solid rgba(122, 162, 247, 0.18);
+    border-radius: 7px;
+    box-shadow: none;
+    transition: border-color 140ms ease;
+}
+
+spinbutton:focus-within {
+    border-color: rgba(122, 162, 247, 0.55);
+}
+
+spinbutton > text {
+    color: #c0caf5;
+    caret-color: #7aa2f7;
+    min-height: 24px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+}
+
+spinbutton > button {
+    background-color: transparent;
+    color: #787c99;
+    border: none;
+    box-shadow: none;
+    min-height: 24px;
+    min-width: 26px;
+    padding: 0 4px;
+    transition: color 140ms ease, background-color 140ms ease;
+}
+
+spinbutton > button:hover {
+    background-color: #1f2335;
+    color: #c0caf5;
+}
+
+switch {
+    background-color: #24283b;
+    border: 1px solid rgba(122, 162, 247, 0.20);
+    box-shadow: none;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+switch:checked {
+    background-color: #7aa2f7;
+    border-color: #7aa2f7;
+}
+
+switch > slider {
+    background-color: #c0caf5;
+    box-shadow: none;
+}
+
+switch:checked > slider {
+    background-color: #16161e;
+}
+
+checkbutton {
+    color: #a9b1d6;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+checkbutton > check {
+    background-color: #1a1b26;
+    border: 1px solid rgba(122, 162, 247, 0.28);
+    border-radius: 5px;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+checkbutton > check:checked {
+    background-color: #7aa2f7;
+    border-color: #7aa2f7;
+    color: #16161e;
+}
+
+.ws-card {
+    background-color: #1a1b26;
+    border: 1px solid rgba(122, 162, 247, 0.16);
+    border-radius: 10px;
+    box-shadow: none;
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ws-card:hover {
+    border-color: rgba(122, 162, 247, 0.30);
+}
+
+.ws-card.ws-card-selected {
+    border-color: rgba(122, 162, 247, 0.55);
+    background-color: #1d2030;
+}
+
+.mon-badge {
+    font-weight: 700;
+    font-size: 13px;
+    color: #c0caf5;
+}
+
+.mon-sub {
+    color: #787c99;
+    font-size: 11px;
+}
+
+.mono-pill {
+    font-family: "FiraCode Nerd Font", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: #787c99;
+    background-color: #16161e;
+    border: 1px solid rgba(122, 162, 247, 0.14);
+    border-radius: 6px;
+    padding: 1px 7px;
+}
+
+.ws-btn {
+    font-family: "FiraCode Nerd Font", monospace;
+    min-width: 30px;
+    min-height: 28px;
+    padding: 2px 4px;
+    font-weight: 600;
+    font-size: 12px;
+    border-radius: 7px;
+    background-color: #16161e;
+    background-image: none;
+    color: #565f89;
+    border: 1px solid rgba(122, 162, 247, 0.14);
+    box-shadow: none;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.ws-btn:hover {
+    background-color: #1f2335;
+    color: #c0caf5;
+    border-color: rgba(122, 162, 247, 0.32);
+}
+
+/* Per-monitor accent colors for assigned workspaces */
+.ws-btn.mon-accent-0:checked {
+    background-color: rgba(122, 162, 247, 0.20);
+    color: #7aa2f7;
+    border-color: rgba(122, 162, 247, 0.55);
+}
+
+.ws-btn.mon-accent-1:checked {
+    background-color: rgba(187, 154, 247, 0.20);
+    color: #bb9af7;
+    border-color: rgba(187, 154, 247, 0.55);
+}
+
+.ws-btn.mon-accent-2:checked {
+    background-color: rgba(115, 218, 202, 0.20);
+    color: #73daca;
+    border-color: rgba(115, 218, 202, 0.55);
+}
+
+.ws-btn.mon-accent-3:checked {
+    background-color: rgba(224, 175, 104, 0.20);
+    color: #e0af68;
+    border-color: rgba(224, 175, 104, 0.55);
+}
+
+.ws-btn.mon-accent-4:checked {
+    background-color: rgba(247, 118, 142, 0.20);
+    color: #f7768e;
+    border-color: rgba(247, 118, 142, 0.55);
+}
+
+/* Default (first) workspace of each monitor: solid accent fill */
+.ws-btn.ws-default.mon-accent-0:checked {
+    background-color: #7aa2f7;
+    color: #16161e;
+    border-color: #7aa2f7;
+    font-weight: 800;
+}
+
+.ws-btn.ws-default.mon-accent-1:checked {
+    background-color: #bb9af7;
+    color: #16161e;
+    border-color: #bb9af7;
+    font-weight: 800;
+}
+
+.ws-btn.ws-default.mon-accent-2:checked {
+    background-color: #73daca;
+    color: #16161e;
+    border-color: #73daca;
+    font-weight: 800;
+}
+
+.ws-btn.ws-default.mon-accent-3:checked {
+    background-color: #e0af68;
+    color: #16161e;
+    border-color: #e0af68;
+    font-weight: 800;
+}
+
+.ws-btn.ws-default.mon-accent-4:checked {
+    background-color: #f7768e;
+    color: #16161e;
+    border-color: #f7768e;
+    font-weight: 800;
+}
+
+.ws-legend {
+    color: #565f89;
+    font-size: 11px;
+}
+
+popover > contents {
+    background-color: #1a1b26;
+    border: 1px solid rgba(122, 162, 247, 0.22);
+    border-radius: 10px;
+    box-shadow: none;
+    color: #c0caf5;
+}
+
+popover listview > row {
+    border-radius: 6px;
+    transition: background-color 140ms ease;
+}
+
+popover listview > row:hover {
+    background-color: #1f2335;
+}
+
+toast {
+    background-color: #1f2335;
+    color: #c0caf5;
+    border: 1px solid rgba(122, 162, 247, 0.30);
+    border-radius: 10px;
+    box-shadow: none;
+}
+
+scrollbar slider {
+    min-width: 6px;
+    min-height: 6px;
+    border-radius: 999px;
+    background-color: rgba(122, 162, 247, 0.22);
+}
+
+scrollbar slider:hover {
+    background-color: rgba(122, 162, 247, 0.42);
+}
+"""
+
+
+# ---------------------------------------------------------------------------
+# Pure logic helpers (importable & testable without a GTK display)
+# ---------------------------------------------------------------------------
+
+
+def run_cmd(args: list[str]) -> tuple[int, str, str]:
+    proc = subprocess.run(args, capture_output=True, text=True)
+    return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
+
+
+def hyprctl_json(subcmd: str):
+    rc, out, err = run_cmd(["hyprctl", subcmd, "-j"])
+    if rc != 0:
+        raise RuntimeError(f"hyprctl {subcmd} -j failed: {err}")
+    return json.loads(out) if out else []
+
+
+def format_mode(width: int, height: int, refresh: float) -> str:
+    return f"{width}x{height}@{refresh:.2f}"
+
+
+def parse_mode_string(mode_str: str) -> tuple[int, int, float]:
+    # e.g. "3840x2160@60.00Hz" or "1920x1080@60.00"
+    clean = mode_str.replace("Hz", "").strip()
+    res, rate = clean.split("@")
+    w, h = res.split("x")
+    return int(w), int(h), float(rate)
+
+
+def format_ws_ranges(ws_list: list[int]) -> str:
+    if not ws_list:
+        return "nenhum"
+    ws = sorted(ws_list)
+    ranges = []
+    start = prev = ws[0]
+    for n in ws[1:]:
+        if n == prev + 1:
+            prev = n
+        else:
+            ranges.append(f"{start}-{prev}" if start != prev else f"{start}")
+            start = prev = n
+    ranges.append(f"{start}-{prev}" if start != prev else f"{start}")
+    return ", ".join(ranges)
+
+
+def normalize_monitor_positions(monitors: list) -> list:
+    if not monitors:
+        return monitors
+    min_x = min(m.x for m in monitors)
+    min_y = min(m.y for m in monitors)
+    for m in monitors:
+        m.x -= min_x
+        m.y -= min_y
+    return monitors
+
+
+def generate_monitors_lua_from_state(
+    monitors: list, ws_map: dict[int, str], persistent_ws: bool = False
+) -> str:
+    lines = [
+        "-- Auto-generated by hypr-displays",
+        "-- Edit via `hypr-displays` (Super+Shift+M) or manually if needed.",
+        "",
+    ]
+    for m in monitors:
+        if m.disabled:
+            lines.append(f'hl.monitor({{ output = "{m.name}", disable = true }})')
+            continue
+        mode = format_mode(m.width, m.height, m.refresh)
+        lines.append("hl.monitor({")
+        lines.append(f'    output    = "{m.name}",')
+        lines.append(f'    mode      = "{mode}",')
+        lines.append(f'    position  = "{m.x}x{m.y}",')
+        lines.append(f"    scale     = {m.scale:g},")
+        if m.transform != 0:
+            lines.append(f"    transform = {m.transform},")
+        lines.append("})")
+        lines.append("")
+
+    # Workspace rules grouped by monitor
+    lines.append("-- Workspace assignments")
+    for m in monitors:
+        if m.disabled:
+            continue
+        ws_list = sorted(ws for ws, owner in ws_map.items() if owner == m.name)
+        for idx, ws_id in enumerate(ws_list):
+            is_default = idx == 0
+            lines.append("hl.workspace_rule({")
+            lines.append(f'    workspace  = "{ws_id}",')
+            lines.append(f'    monitor    = "{m.name}",')
+            lines.append(f"    default    = {'true' if is_default else 'false'},")
+            if persistent_ws or is_default:
+                lines.append(
+                    f"    persistent = {'true' if persistent_ws else 'false'},"
+                )
+            lines.append("})")
+    lines.append("")
+    return "\n".join(lines)
+
+
+class MonitorModel:
+    def __init__(self, data: dict, index: int):
+        self.name: str = data["name"]
+        self.description: str = data.get("description", "")
+        self.make: str = data.get("make", "")
+        self.model: str = data.get("model", "")
+        self.width: int = int(data.get("width", 1920))
+        self.height: int = int(data.get("height", 1080))
+        self.refresh: float = float(data.get("refreshRate", 60.0))
+        self.x: int = int(data.get("x", 0))
+        self.y: int = int(data.get("y", 0))
+        self.scale: float = float(data.get("scale", 1.0))
+        self.transform: int = int(data.get("transform", 0))
+        self.disabled: bool = bool(data.get("disabled", False))
+        self.color_index: int = index % len(MONITOR_COLORS)
+        self.color = MONITOR_COLORS[self.color_index]
+        self.hex_color = MONITOR_HEX[self.color_index]
+
+        raw_modes = data.get("availableModes") or []
+        seen = set()
+        self.modes: list[str] = []
+        current_mode = f"{self.width}x{self.height}@{self.refresh:.2f}Hz"
+        for m in raw_modes:
+            if m not in seen:
+                seen.add(m)
+                self.modes.append(m)
+        if not self.modes:
+            self.modes = [current_mode]
+
+        # Pick closest matching mode string
+        self.selected_mode: str = self.modes[0]
+        best_diff = 1e9
+        for m in self.modes:
+            try:
+                mw, mh, mr = parse_mode_string(m)
+                if mw == self.width and mh == self.height:
+                    diff = abs(mr - self.refresh)
+                    if diff < best_diff:
+                        best_diff = diff
+                        self.selected_mode = m
+            except Exception:
+                continue
+
+    @property
+    def logical_width(self) -> int:
+        w, h = self.width, self.height
+        if self.transform in (1, 3, 5, 7):
+            w, h = h, w
+        return max(1, round(w / max(self.scale, 0.25)))
+
+    @property
+    def logical_height(self) -> int:
+        w, h = self.width, self.height
+        if self.transform in (1, 3, 5, 7):
+            w, h = h, w
+        return max(1, round(h / max(self.scale, 0.25)))
+
+    @property
+    def short_label(self) -> str:
+        if self.model:
+            return self.model
+        if self.description:
+            return self.description[:28]
+        return self.name
+
+    def to_profile_dict(self) -> dict:
+        return {
+            "name": self.name,
+            "mode": self.selected_mode,
+            "width": self.width,
+            "height": self.height,
+            "refresh": round(self.refresh, 2),
+            "x": self.x,
+            "y": self.y,
+            "scale": round(self.scale, 3),
+            "transform": self.transform,
+            "disabled": self.disabled,
+        }
+
+    def apply_profile_dict(self, d: dict):
+        if "mode" in d and d["mode"] in self.modes:
+            self.selected_mode = d["mode"]
+            try:
+                self.width, self.height, self.refresh = parse_mode_string(d["mode"])
+            except Exception:
+                pass
+        else:
+            self.width = int(d.get("width", self.width))
+            self.height = int(d.get("height", self.height))
+            self.refresh = float(d.get("refresh", self.refresh))
+        self.x = int(d.get("x", self.x))
+        self.y = int(d.get("y", self.y))
+        self.scale = float(d.get("scale", self.scale))
+        self.transform = int(d.get("transform", self.transform))
+        self.disabled = bool(d.get("disabled", self.disabled))
+
+
+# ---------------------------------------------------------------------------
+# GTK4 / Libadwaita UI
+# ---------------------------------------------------------------------------
+
+try:
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gdk, Gio, Gtk
+
+    _HAS_GTK = True
+except Exception:
+    _HAS_GTK = False
+
+
+if _HAS_GTK:
+
+    class MonitorCanvas(Gtk.DrawingArea):
+        def __init__(self, app_win):
+            super().__init__()
+            self.win = app_win
+            self.set_size_request(-1, 158)
+            self.set_hexpand(True)
+            self.add_css_class("canvas-frame")
+            self.set_draw_func(self._on_draw)
+
+            self._scale_factor = 0.1
+            self._offset_x = 0.0
+            self._offset_y = 0.0
+            self._drag_mon: MonitorModel | None = None
+            self._drag_start_mon_x = 0
+            self._drag_start_mon_y = 0
+            self._snap_guides: list[tuple[str, float]] = []
+
+            click = Gtk.GestureClick()
+            click.connect("pressed", self._on_click)
+            self.add_controller(click)
+
+            drag = Gtk.GestureDrag()
+            drag.connect("drag-begin", self._on_drag_begin)
+            drag.connect("drag-update", self._on_drag_update)
+            drag.connect("drag-end", self._on_drag_end)
+            self.add_controller(drag)
+
+        def _compute_transform(self, width: int, height: int):
+            mons = self.win.monitors
+            if not mons:
+                return
+            min_x = min(m.x for m in mons)
+            min_y = min(m.y for m in mons)
+            max_x = max(m.x + m.logical_width for m in mons)
+            max_y = max(m.y + m.logical_height for m in mons)
+
+            total_w = max(1, max_x - min_x)
+            total_h = max(1, max_y - min_y)
+
+            pad = 18
+            avail_w = max(50, width - pad * 2)
+            avail_h = max(50, height - pad * 2)
+
+            scale = min(avail_w / total_w, avail_h / total_h)
+            scale = min(scale, 0.15)
+            self._scale_factor = scale
+
+            drawn_w = total_w * scale
+            drawn_h = total_h * scale
+            self._offset_x = (width - drawn_w) / 2.0 - min_x * scale
+            self._offset_y = (height - drawn_h) / 2.0 - min_y * scale
+
+        def _mon_rect(self, m: MonitorModel) -> tuple[float, float, float, float]:
+            rx = self._offset_x + m.x * self._scale_factor
+            ry = self._offset_y + m.y * self._scale_factor
+            rw = m.logical_width * self._scale_factor
+            rh = m.logical_height * self._scale_factor
+            return rx, ry, rw, rh
+
+        def _hit_test(self, px: float, py: float) -> MonitorModel | None:
+            for m in reversed(self.win.monitors):
+                rx, ry, rw, rh = self._mon_rect(m)
+                if rx <= px <= rx + rw and ry <= py <= ry + rh:
+                    return m
+            return None
+
+        def _on_click(self, _gesture, _n_press, x, y):
+            hit = self._hit_test(x, y)
+            if hit:
+                self.win.select_monitor(hit.name)
+
+        def _on_drag_begin(self, _gesture, start_x, start_y):
+            hit = self._hit_test(start_x, start_y)
+            self._drag_mon = hit
+            self._snap_guides = []
+            if hit:
+                self._drag_start_mon_x = hit.x
+                self._drag_start_mon_y = hit.y
+                self.win.select_monitor(hit.name)
+
+        def _on_drag_update(self, _gesture, offset_x, offset_y):
+            m = self._drag_mon
+            if not m or self._scale_factor <= 0:
+                return
+            new_x = round(self._drag_start_mon_x + offset_x / self._scale_factor)
+            new_y = round(self._drag_start_mon_y + offset_y / self._scale_factor)
+
+            # Snap to neighboring monitors' edges and record live guide lines
+            snap_dist = int(20 / self._scale_factor)
+            mw, mh = m.logical_width, m.logical_height
+            guides: list[tuple[str, float]] = []
+
+            for other in self.win.monitors:
+                if other is m:
+                    continue
+                ox, oy = other.x, other.y
+                ow, oh = other.logical_width, other.logical_height
+
+                # Horizontal edge snaps -> vertical guide lines
+                x_candidates = (
+                    (ox - mw, float(ox)),
+                    (ox + ow, float(ox + ow)),
+                    (ox, float(ox)),
+                    (ox + ow - mw, float(ox + ow)),
+                )
+                for cand_x, guide_x in x_candidates:
+                    if abs(new_x - cand_x) < snap_dist:
+                        new_x = cand_x
+                        guides.append(("v", guide_x))
+                        break
+
+                # Vertical edge snaps -> horizontal guide lines
+                y_candidates = (
+                    (oy - mh, float(oy)),
+                    (oy + oh, float(oy + oh)),
+                    (oy, float(oy)),
+                    (oy + oh - mh, float(oy + oh)),
+                    (oy + (oh - mh) // 2, oy + oh / 2.0),
+                )
+                for cand_y, guide_y in y_candidates:
+                    if abs(new_y - cand_y) < snap_dist:
+                        new_y = cand_y
+                        guides.append(("h", guide_y))
+                        break
+
+            self._snap_guides = guides
+            m.x = new_x
+            m.y = new_y
+            self.win.sync_selected_position_spins()
+            self.queue_draw()
+
+        def _on_drag_end(self, _gesture, _offset_x, _offset_y):
+            if self._drag_mon:
+                self._drag_mon = None
+                self._snap_guides = []
+                self.queue_draw()
+
+        def _draw_rounded_rect(self, cr, x, y, w, h, r):
+            r = max(0.0, min(r, w / 2, h / 2))
+            cr.new_sub_path()
+            cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+            cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+            cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+            cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+            cr.close_path()
+
+        def _fit_text(self, cr, text: str, max_w: float) -> str:
+            if max_w <= 12 or cr.text_extents(text).width <= max_w:
+                return text
+            ellipsis = "…"
+            lo, hi = 0, len(text)
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                if cr.text_extents(text[:mid] + ellipsis).width <= max_w:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            return (text[:lo] + ellipsis) if lo > 0 else ""
+
+        def _on_draw(self, _area, cr, width, height):
+            if self._drag_mon is None:
+                self._compute_transform(width, height)
+
+            # Deep #13141c canvas surface
+            cr.set_source_rgb(0.075, 0.078, 0.110)
+            cr.rectangle(0, 0, width, height)
+            cr.fill()
+
+            # Linear-style subtle dot grid
+            cr.set_source_rgba(0.478, 0.635, 0.969, 0.12)
+            step = 20
+            for gx in range(step, width, step):
+                for gy in range(step, height, step):
+                    cr.arc(gx, gy, 0.9, 0, 2 * math.pi)
+                    cr.fill()
+
+            # Live dashed snap guide lines while dragging
+            if self._drag_mon and self._snap_guides:
+                cr.save()
+                cr.set_dash([5.0, 4.0])
+                cr.set_line_width(1.2)
+                cr.set_source_rgba(0.451, 0.855, 0.792, 0.82)
+                seen = set()
+                for axis, world_val in self._snap_guides:
+                    key = (axis, round(world_val, 1))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    if axis == "v":
+                        sx = round(self._offset_x + world_val * self._scale_factor) + 0.5
+                        cr.move_to(sx, 6)
+                        cr.line_to(sx, height - 6)
+                        cr.stroke()
+                    else:
+                        sy = round(self._offset_y + world_val * self._scale_factor) + 0.5
+                        cr.move_to(6, sy)
+                        cr.line_to(width - 6, sy)
+                        cr.stroke()
+                cr.set_dash([])
+                cr.restore()
+
+            for m in self.win.monitors:
+                rx, ry, rw, rh = self._mon_rect(m)
+                r, g, b = m.color
+                is_sel = m.name == self.win.selected_name
+                is_dragging = m is self._drag_mon
+
+                card_x = rx + 2.5
+                card_y = ry + 2.5
+                card_w = max(24.0, rw - 5.0)
+                card_h = max(24.0, rh - 5.0)
+                radius = 8.0
+
+                # Card body fill (#1a1b26 base, #1f2335 selected)
+                self._draw_rounded_rect(cr, card_x, card_y, card_w, card_h, radius)
+                if m.disabled:
+                    cr.set_source_rgba(0.102, 0.106, 0.149, 0.55)
+                elif is_sel:
+                    cr.set_source_rgba(0.122, 0.137, 0.208, 0.96)
+                else:
+                    cr.set_source_rgba(0.102, 0.106, 0.149, 0.92)
+                cr.fill()
+
+                # Subtle accent wash on selected card
+                if is_sel and not m.disabled:
+                    self._draw_rounded_rect(cr, card_x, card_y, card_w, card_h, radius)
+                    cr.set_source_rgba(r, g, b, 0.10 if is_dragging else 0.07)
+                    cr.fill()
+
+                # Top bezel accent strip clipped inside rounded card
+                cr.save()
+                self._draw_rounded_rect(cr, card_x, card_y, card_w, card_h, radius)
+                cr.clip()
+
+                bar_h = 4.0 if is_sel else 3.0
+                cr.set_source_rgba(r, g, b, 0.22 if m.disabled else (0.95 if is_sel else 0.55))
+                cr.rectangle(card_x, card_y, card_w, bar_h)
+                cr.fill()
+
+                # Subtle bezel header tint
+                cr.set_source_rgba(r, g, b, 0.04 if not is_sel else 0.07)
+                cr.rectangle(card_x, card_y + bar_h, card_w, 16.0)
+                cr.fill()
+                cr.restore()
+
+                # Crisp hairline border
+                self._draw_rounded_rect(cr, card_x, card_y, card_w, card_h, radius)
+                if m.disabled:
+                    cr.set_dash([4.0, 3.0])
+                    cr.set_line_width(1.0)
+                    cr.set_source_rgba(0.471, 0.486, 0.600, 0.45)
+                else:
+                    cr.set_line_width(1.8 if is_sel else 1.0)
+                    cr.set_source_rgba(r, g, b, 0.85 if is_sel else 0.32)
+                cr.stroke()
+                cr.set_dash([])
+
+                # Labels inside card
+                cr.save()
+                pad_x = 6.0 if card_h < 68.0 else 8.0
+                pad_y = 4.0 if card_h < 68.0 else 6.0
+                cr.rectangle(
+                    card_x + pad_x,
+                    card_y + pad_y,
+                    max(1.0, card_w - pad_x * 2),
+                    max(1.0, card_h - pad_y * 2),
+                )
+                cr.clip()
+
+                cx = card_x + card_w / 2.0
+                cy = card_y + card_h / 2.0
+                inner_w = max(20.0, card_w - pad_x * 2)
+
+                # Vertical rhythm adapts cleanly to card height
+                show_model = card_h >= 92.0 and m.short_label != m.name
+                show_pill = card_h >= 68.0
+                compact = not show_pill
+
+                if compact:
+                    y_name = cy - 2.0
+                else:
+                    y_name = cy - (20.0 if show_model else 12.0)
+
+                # Monitor name
+                cr.select_font_face("Sans", 0, 1)
+                cr.set_font_size(11.0 if compact else 12.5)
+                cr.set_source_rgba(
+                    0.753, 0.792, 0.961, 0.98 if not m.disabled else 0.40
+                )
+                name_txt = self._fit_text(cr, m.name, inner_w)
+                ext = cr.text_extents(name_txt)
+                cr.move_to(cx - ext.width / 2.0, y_name)
+                cr.show_text(name_txt)
+
+                # Short model subtitle
+                if show_model:
+                    cr.select_font_face("Sans", 0, 0)
+                    cr.set_font_size(9.5)
+                    cr.set_source_rgba(
+                        0.471, 0.486, 0.600, 0.90 if not m.disabled else 0.35
+                    )
+                    model_txt = self._fit_text(cr, m.short_label, inner_w)
+                    ext_m = cr.text_extents(model_txt)
+                    cr.move_to(cx - ext_m.width / 2.0, y_name + 13.0)
+                    cr.show_text(model_txt)
+
+                # Monospace resolution + scale + coords
+                cr.select_font_face("FiraCode Nerd Font", 0, 0)
+                cr.set_font_size(8.5 if compact else 9.5)
+                cr.set_source_rgba(
+                    0.663, 0.694, 0.839, 0.86 if not m.disabled else 0.35
+                )
+                y_info = (
+                    (y_name + 27.0)
+                    if show_model
+                    else (y_name + (12.5 if compact else 15.0))
+                )
+                info = f"{m.logical_width}x{m.logical_height} · {m.scale:g}x · ({m.x},{m.y})"
+                if cr.text_extents(info).width > inner_w:
+                    info = f"{m.logical_width}x{m.logical_height} ({m.scale:g}x)"
+                if cr.text_extents(info).width > inner_w:
+                    info = f"{m.logical_width}x{m.logical_height}"
+                info = self._fit_text(cr, info, inner_w)
+                ext_i = cr.text_extents(info)
+                cr.move_to(cx - ext_i.width / 2.0, y_info)
+                cr.show_text(info)
+
+                # Workspace pill badge
+                if show_pill:
+                    ws_list = self.win.get_monitor_workspaces(m.name)
+                    if m.disabled:
+                        pill_text = "Desativado"
+                    else:
+                        rng = format_ws_ranges(ws_list).replace("-", "–")
+                        pill_text = f"WS {rng}"
+
+                    cr.select_font_face("FiraCode Nerd Font", 0, 1)
+                    cr.set_font_size(9.5)
+                    pill_text = self._fit_text(cr, pill_text, inner_w - 14.0)
+                    ext_p = cr.text_extents(pill_text)
+
+                    pill_w = ext_p.width + 14.0
+                    pill_h = 18.0
+                    pill_x = cx - pill_w / 2.0
+                    pill_y = y_info + 7.0
+
+                    if pill_y + pill_h <= card_y + card_h - 4.0:
+                        self._draw_rounded_rect(cr, pill_x, pill_y, pill_w, pill_h, 9.0)
+                        if m.disabled:
+                            cr.set_source_rgba(0.337, 0.373, 0.537, 0.18)
+                        else:
+                            cr.set_source_rgba(r, g, b, 0.16)
+                        cr.fill_preserve()
+
+                        cr.set_line_width(1.0)
+                        if m.disabled:
+                            cr.set_source_rgba(0.337, 0.373, 0.537, 0.40)
+                        else:
+                            cr.set_source_rgba(r, g, b, 0.48)
+                        cr.stroke()
+
+                        if m.disabled:
+                            cr.set_source_rgba(0.471, 0.486, 0.600, 0.85)
+                        else:
+                            cr.set_source_rgba(r, g, b, 0.98)
+                        cr.move_to(cx - ext_p.width / 2.0, pill_y + 12.5)
+                        cr.show_text(pill_text)
+
+                cr.restore()
+
+    class HyprDisplaysWindow(Adw.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app)
+            self.set_title("Monitores & Workspaces")
+            self.set_default_size(960, 630)
+
+            self.monitors: list[MonitorModel] = []
+            self.selected_name: str | None = None
+            # ws_map: workspace_id (1..10) -> monitor_name
+            self.ws_map: dict[int, str] = {}
+            self.ws_buttons: dict[tuple[str, int], Gtk.ToggleButton] = {}
+            self.ws_cards: dict[str, Gtk.Box] = {}
+            self.persistent_ws: bool = False
+            self._updating_ui = False
+            self.profiles: dict[str, dict] = {}
+
+            self._load_profiles_file()
+            self._build_ui()
+            self._setup_shortcuts()
+            self.refresh_from_hyprland()
+
+        def _setup_shortcuts(self):
+            ctrl = Gtk.ShortcutController()
+            ctrl.set_scope(Gtk.ShortcutScope.MANAGED)
+            ctrl.add_shortcut(
+                Gtk.Shortcut.new(
+                    Gtk.ShortcutTrigger.parse_string("<Control>s"),
+                    Gtk.CallbackAction.new(
+                        lambda *_: (self._on_apply_clicked(None), True)[1]
+                    ),
+                )
+            )
+            ctrl.add_shortcut(
+                Gtk.Shortcut.new(
+                    Gtk.ShortcutTrigger.parse_string("<Control>r"),
+                    Gtk.CallbackAction.new(
+                        lambda *_: (self.refresh_from_hyprland(toast=True), True)[1]
+                    ),
+                )
+            )
+            ctrl.add_shortcut(
+                Gtk.Shortcut.new(
+                    Gtk.ShortcutTrigger.parse_string("Escape"),
+                    Gtk.CallbackAction.new(lambda *_: (self.close(), True)[1]),
+                )
+            )
+            self.add_controller(ctrl)
+
+        def _build_ui(self):
+            self.toast_overlay = Adw.ToastOverlay()
+            self.set_content(self.toast_overlay)
+
+            toolbar_view = Adw.ToolbarView()
+            self.toast_overlay.set_child(toolbar_view)
+
+            # HeaderBar
+            header = Adw.HeaderBar()
+            toolbar_view.add_top_bar(header)
+
+            # Profile selector on left
+            prof_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            self.profile_model = Gtk.StringList()
+            self.profile_dropdown = Gtk.DropDown(model=self.profile_model)
+            self.profile_dropdown.set_tooltip_text("Carregar perfil salvo")
+            self.profile_dropdown.connect(
+                "notify::selected", self._on_profile_selected
+            )
+            prof_box.append(self.profile_dropdown)
+
+            btn_save_prof = Gtk.Button(icon_name="document-save-symbolic")
+            btn_save_prof.add_css_class("icon-only")
+            btn_save_prof.set_tooltip_text("Salvar layout atual como perfil")
+            btn_save_prof.connect("clicked", self._on_save_profile_clicked)
+            prof_box.append(btn_save_prof)
+
+            btn_del_prof = Gtk.Button(icon_name="user-trash-symbolic")
+            btn_del_prof.add_css_class("icon-only")
+            btn_del_prof.add_css_class("danger-icon-btn")
+            btn_del_prof.set_tooltip_text("Excluir perfil selecionado")
+            btn_del_prof.connect("clicked", self._on_delete_profile_clicked)
+            prof_box.append(btn_del_prof)
+
+            header.pack_start(prof_box)
+
+            # Right actions
+            btn_apply = Gtk.Button(label="Aplicar")
+            btn_apply.add_css_class("suggested-action")
+            btn_apply.set_tooltip_text("Aplicar e salvar em monitors.lua (Ctrl+S)")
+            btn_apply.connect("clicked", self._on_apply_clicked)
+            header.pack_end(btn_apply)
+
+            btn_refresh = Gtk.Button(icon_name="view-refresh-symbolic")
+            btn_refresh.add_css_class("icon-only")
+            btn_refresh.set_tooltip_text(
+                "Recarregar estado atual do Hyprland (Ctrl+R)"
+            )
+            btn_refresh.connect(
+                "clicked", lambda *_: self.refresh_from_hyprland(toast=True)
+            )
+            header.pack_end(btn_refresh)
+
+            # Main scrollable body
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            toolbar_view.set_content(scroll)
+
+            main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            main_box.set_margin_top(8)
+            main_box.set_margin_bottom(10)
+            main_box.set_margin_start(14)
+            main_box.set_margin_end(14)
+            scroll.set_child(main_box)
+
+            # Canvas
+            self.canvas = MonitorCanvas(self)
+            main_box.append(self.canvas)
+
+            # Quick arrangement toolbar
+            quick_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            quick_box.set_halign(Gtk.Align.CENTER)
+
+            quick_actions = [
+                ("← Mover esquerda", lambda *_: self._swap_selected(-1)),
+                ("Mover direita →", lambda *_: self._swap_selected(1)),
+                ("Alinhar lado a lado", lambda *_: self._align_horizontal()),
+                ("Normalizar (0,0)", lambda *_: self._normalize_positions(redraw=True)),
+                (
+                    "Distribuir WS igual",
+                    lambda *_: self._distribute_workspaces_evenly(),
+                ),
+            ]
+            for label, cb in quick_actions:
+                btn = Gtk.Button(label=label)
+                btn.add_css_class("quick-btn")
+                btn.connect("clicked", cb)
+                quick_box.append(btn)
+
+            main_box.append(quick_box)
+
+            # Bottom two-column layout
+            cols = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+            cols.set_homogeneous(False)
+            main_box.append(cols)
+
+            # Left column: Monitor Settings
+            left_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            left_col.set_size_request(330, -1)
+            cols.append(left_col)
+
+            self.mon_group = Adw.PreferencesGroup(title="Monitor Selecionado")
+            self.mon_model_lbl = Gtk.Label(label="")
+            self.mon_model_lbl.add_css_class("mono-pill")
+            self.mon_model_lbl.set_ellipsize(3)
+            self.mon_model_lbl.set_max_width_chars(18)
+            self.mon_model_lbl.set_valign(Gtk.Align.CENTER)
+            self.mon_group.set_header_suffix(self.mon_model_lbl)
+            left_col.append(self.mon_group)
+
+            self.mode_row = Adw.ComboRow(title="Resolução")
+            self.mode_row.connect("notify::selected", self._on_mode_changed)
+            self.mon_group.add(self.mode_row)
+
+            self.scale_row = Adw.SpinRow.new_with_range(0.5, 3.0, 0.05)
+            self.scale_row.set_title("Escala")
+            self.scale_row.set_digits(2)
+            self.scale_row.connect("notify::value", self._on_scale_changed)
+            self.mon_group.add(self.scale_row)
+
+            self.transform_row = Adw.ComboRow(title="Rotação")
+            self.transform_row.set_model(
+                Gtk.StringList.new([t[1] for t in TRANSFORMS])
+            )
+            self.transform_row.connect(
+                "notify::selected", self._on_transform_changed
+            )
+            self.mon_group.add(self.transform_row)
+
+            self.pos_x_row = Adw.SpinRow.new_with_range(-10000, 20000, 10)
+            self.pos_x_row.set_title("Posição X")
+            self.pos_x_row.connect("notify::value", self._on_pos_changed)
+            self.mon_group.add(self.pos_x_row)
+
+            self.pos_y_row = Adw.SpinRow.new_with_range(-10000, 20000, 10)
+            self.pos_y_row.set_title("Posição Y")
+            self.pos_y_row.connect("notify::value", self._on_pos_changed)
+            self.mon_group.add(self.pos_y_row)
+
+            self.enabled_row = Adw.SwitchRow(title="Monitor ativo")
+            self.enabled_row.connect("notify::active", self._on_enabled_changed)
+            self.mon_group.add(self.enabled_row)
+
+            # Right column: Workspaces per monitor
+            right_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            right_col.set_hexpand(True)
+            cols.append(right_col)
+
+            ws_header_box = Gtk.Box(
+                orientation=Gtk.Orientation.HORIZONTAL, spacing=8
+            )
+            ws_title = Gtk.Label(label="Workspaces por Monitor (1–10)")
+            ws_title.add_css_class("section-heading")
+            ws_title.set_halign(Gtk.Align.START)
+            ws_title.set_hexpand(True)
+            ws_header_box.append(ws_title)
+
+            self.persist_switch = Gtk.CheckButton(label="Persistentes")
+            self.persist_switch.set_tooltip_text(
+                "Mantém os workspaces criados mesmo quando vazios"
+            )
+            self.persist_switch.connect(
+                "toggled",
+                lambda btn: setattr(self, "persistent_ws", btn.get_active()),
+            )
+            ws_header_box.append(self.persist_switch)
+            right_col.append(ws_header_box)
+
+            self.ws_cards_box = Gtk.Box(
+                orientation=Gtk.Orientation.VERTICAL, spacing=8
+            )
+            right_col.append(self.ws_cards_box)
+
+            legend = Gtk.Label(
+                label="Destaque sólido = workspace padrão do monitor · Ctrl+S aplicar · Ctrl+R recarregar · Esc fechar"
+            )
+            legend.add_css_class("ws-legend")
+            legend.set_halign(Gtk.Align.START)
+            legend.set_margin_top(2)
+            right_col.append(legend)
+
+            self._refresh_profile_dropdown()
+
+        def show_toast(self, message: str):
+            toast = Adw.Toast.new(message)
+            toast.set_timeout(3)
+            self.toast_overlay.add_toast(toast)
+
+        def get_selected_monitor(self) -> MonitorModel | None:
+            for m in self.monitors:
+                if m.name == self.selected_name:
+                    return m
+            return None
+
+        def get_monitor_workspaces(self, mon_name: str) -> list[int]:
+            return sorted(
+                ws for ws, owner in self.ws_map.items() if owner == mon_name
+            )
+
+        def refresh_from_hyprland(self, toast: bool = False):
+            try:
+                raw_mons = hyprctl_json("monitors")
+                raw_rules = hyprctl_json("workspacerules")
+            except Exception as e:
+                self.show_toast(f"Erro ao ler Hyprland: {e}")
+                return
+
+            self.monitors = [MonitorModel(d, i) for i, d in enumerate(raw_mons)]
+            if self.monitors and (
+                not self.selected_name
+                or not any(m.name == self.selected_name for m in self.monitors)
+            ):
+                self.selected_name = self.monitors[0].name
+
+            mon_names = {m.name for m in self.monitors}
+            self.ws_map = {}
+            any_persistent = False
+            for r in raw_rules:
+                ws_str = str(r.get("workspaceString", ""))
+                mon = r.get("monitor", "")
+                if ws_str.isdigit() and 1 <= int(ws_str) <= 10 and mon in mon_names:
+                    self.ws_map[int(ws_str)] = mon
+                    if r.get("persistent"):
+                        any_persistent = True
+
+            self.persistent_ws = any_persistent
+            self._updating_ui = True
+            self.persist_switch.set_active(any_persistent)
+            self._updating_ui = False
+
+            self._rebuild_workspace_cards()
+            self._sync_selected_controls()
+            self._sync_workspace_buttons()
+            self.canvas.queue_draw()
+            if toast:
+                self.show_toast("Estado recarregado do Hyprland")
+
+        def select_monitor(self, name: str):
+            self.selected_name = name
+            self._sync_selected_controls()
+            self._sync_selected_card_highlight()
+            self.canvas.queue_draw()
+
+        def _sync_selected_card_highlight(self):
+            for mon_name, card in self.ws_cards.items():
+                if mon_name == self.selected_name:
+                    card.add_css_class("ws-card-selected")
+                else:
+                    card.remove_css_class("ws-card-selected")
+
+        def _sync_selected_controls(self):
+            m = self.get_selected_monitor()
+            if not m:
+                return
+            self._updating_ui = True
+            self.mon_group.set_title(f"Monitor: {m.name}")
+            self.mon_model_lbl.set_text(m.short_label)
+            self.mon_model_lbl.set_visible(bool(m.short_label and m.short_label != m.name))
+
+            self.mode_row.set_model(Gtk.StringList.new(m.modes))
+            idx = (
+                m.modes.index(m.selected_mode)
+                if m.selected_mode in m.modes
+                else 0
+            )
+            self.mode_row.set_selected(idx)
+
+            self.scale_row.set_value(m.scale)
+            t_idx = next(
+                (i for i, t in enumerate(TRANSFORMS) if t[0] == m.transform), 0
+            )
+            self.transform_row.set_selected(t_idx)
+            self.pos_x_row.set_value(m.x)
+            self.pos_y_row.set_value(m.y)
+            self.enabled_row.set_active(not m.disabled)
+            self._updating_ui = False
+
+        def sync_selected_position_spins(self):
+            m = self.get_selected_monitor()
+            if not m:
+                return
+            self._updating_ui = True
+            self.pos_x_row.set_value(m.x)
+            self.pos_y_row.set_value(m.y)
+            self._updating_ui = False
+
+        def _on_mode_changed(self, row, _param):
+            if self._updating_ui:
+                return
+            m = self.get_selected_monitor()
+            idx = row.get_selected()
+            if m and 0 <= idx < len(m.modes):
+                m.selected_mode = m.modes[idx]
+                try:
+                    m.width, m.height, m.refresh = parse_mode_string(
+                        m.selected_mode
+                    )
+                except Exception:
+                    pass
+                self.canvas.queue_draw()
+
+        def _on_scale_changed(self, row, _param):
+            if self._updating_ui:
+                return
+            m = self.get_selected_monitor()
+            if m:
+                m.scale = round(row.get_value(), 2)
+                self.canvas.queue_draw()
+
+        def _on_transform_changed(self, row, _param):
+            if self._updating_ui:
+                return
+            m = self.get_selected_monitor()
+            idx = row.get_selected()
+            if m and 0 <= idx < len(TRANSFORMS):
+                m.transform = TRANSFORMS[idx][0]
+                self.canvas.queue_draw()
+
+        def _on_pos_changed(self, _row, _param):
+            if self._updating_ui:
+                return
+            m = self.get_selected_monitor()
+            if m:
+                m.x = int(self.pos_x_row.get_value())
+                m.y = int(self.pos_y_row.get_value())
+                self.canvas.queue_draw()
+
+        def _on_enabled_changed(self, row, _param):
+            if self._updating_ui:
+                return
+            m = self.get_selected_monitor()
+            if m:
+                m.disabled = not row.get_active()
+                self.canvas.queue_draw()
+
+        def _align_horizontal(self):
+            ordered = sorted(self.monitors, key=lambda m: (m.x, m.name))
+            cur_x = 0
+            for m in ordered:
+                m.x = cur_x
+                m.y = 0
+                cur_x += m.logical_width
+            self.sync_selected_position_spins()
+            self.canvas.queue_draw()
+
+        def _swap_selected(self, direction: int):
+            m = self.get_selected_monitor()
+            if not m or len(self.monitors) < 2:
+                return
+            ordered = sorted(self.monitors, key=lambda item: (item.x, item.name))
+            idx = ordered.index(m)
+            target_idx = idx + direction
+            if 0 <= target_idx < len(ordered):
+                ordered[idx], ordered[target_idx] = (
+                    ordered[target_idx],
+                    ordered[idx],
+                )
+                cur_x = 0
+                for item in ordered:
+                    item.x = cur_x
+                    item.y = 0
+                    cur_x += item.logical_width
+                self.sync_selected_position_spins()
+                self.canvas.queue_draw()
+
+        def _normalize_positions(self, redraw: bool = False):
+            normalize_monitor_positions(self.monitors)
+            if redraw:
+                self.sync_selected_position_spins()
+                self.canvas.queue_draw()
+
+        def _distribute_workspaces_evenly(self):
+            active_mons = sorted(
+                [m for m in self.monitors if not m.disabled], key=lambda m: m.x
+            )
+            if not active_mons:
+                return
+            n = len(active_mons)
+            base = 10 // n
+            rem = 10 % n
+            self.ws_map.clear()
+            ws = 1
+            for i, m in enumerate(active_mons):
+                count = base + (1 if i < rem else 0)
+                for _ in range(count):
+                    self.ws_map[ws] = m.name
+                    ws += 1
+            self._sync_workspace_buttons()
+            self.canvas.queue_draw()
+
+        def _rebuild_workspace_cards(self):
+            child = self.ws_cards_box.get_first_child()
+            while child is not None:
+                nxt = child.get_next_sibling()
+                self.ws_cards_box.remove(child)
+                child = nxt
+            self.ws_buttons.clear()
+            self.ws_cards.clear()
+
+            for m in self.monitors:
+                card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                card.add_css_class("ws-card")
+                if m.name == self.selected_name:
+                    card.add_css_class("ws-card-selected")
+
+                inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+                inner.set_margin_top(9)
+                inner.set_margin_bottom(9)
+                inner.set_margin_start(11)
+                inner.set_margin_end(11)
+                card.append(inner)
+
+                top_row = Gtk.Box(
+                    orientation=Gtk.Orientation.HORIZONTAL, spacing=8
+                )
+                click_hdr = Gtk.GestureClick()
+                click_hdr.connect(
+                    "pressed", lambda _g, _n, _x, _y, mn=m.name: self.select_monitor(mn)
+                )
+                top_row.add_controller(click_hdr)
+
+                dot = Gtk.DrawingArea()
+                dot.set_size_request(10, 10)
+                dot.set_valign(Gtk.Align.CENTER)
+                color = m.color
+
+                def draw_dot(_a, cr, w, h, c=color):
+                    cr.set_source_rgb(*c)
+                    cr.arc(w / 2, h / 2, 4.5, 0, 2 * math.pi)
+                    cr.fill()
+
+                dot.set_draw_func(draw_dot)
+                top_row.append(dot)
+
+                lbl = Gtk.Label(label=f"{m.name}")
+                lbl.add_css_class("mon-badge")
+                top_row.append(lbl)
+
+                sub = Gtk.Label(label=m.short_label)
+                sub.add_css_class("mon-sub")
+                sub.set_ellipsize(3)
+                sub.set_hexpand(True)
+                sub.set_halign(Gtk.Align.START)
+                top_row.append(sub)
+
+                range_lbl = Gtk.Label(
+                    label=format_ws_ranges(self.get_monitor_workspaces(m.name)).replace(
+                        "-", "–"
+                    )
+                )
+                range_lbl.add_css_class("mono-pill")
+                top_row.append(range_lbl)
+                card._range_lbl = range_lbl
+                card._mon_name = m.name
+
+                inner.append(top_row)
+
+                # 1..10 toggle grid with per-monitor accent class
+                accent_cls = f"mon-accent-{m.color_index}"
+                grid = Gtk.Box(
+                    orientation=Gtk.Orientation.HORIZONTAL, spacing=4
+                )
+                grid.set_homogeneous(True)
+                for ws_id in range(1, 11):
+                    btn = Gtk.ToggleButton(label=str(ws_id))
+                    btn.add_css_class("ws-btn")
+                    btn.add_css_class(accent_cls)
+                    btn.set_active(self.ws_map.get(ws_id) == m.name)
+                    btn.connect("toggled", self._on_ws_toggled, m.name, ws_id)
+                    grid.append(btn)
+                    self.ws_buttons[(m.name, ws_id)] = btn
+
+                inner.append(grid)
+                self.ws_cards_box.append(card)
+                self.ws_cards[m.name] = card
+
+        def _on_ws_toggled(
+            self, btn: Gtk.ToggleButton, mon_name: str, ws_id: int
+        ):
+            if self._updating_ui:
+                return
+            if btn.get_active():
+                self.ws_map[ws_id] = mon_name
+            elif self.ws_map.get(ws_id) == mon_name:
+                del self.ws_map[ws_id]
+            self._sync_workspace_buttons()
+            self.canvas.queue_draw()
+
+        def _sync_workspace_buttons(self):
+            self._updating_ui = True
+            default_ws_by_mon: dict[str, int | None] = {}
+            for m in self.monitors:
+                ws_list = self.get_monitor_workspaces(m.name)
+                default_ws_by_mon[m.name] = ws_list[0] if ws_list else None
+
+            for (mon_name, ws_id), btn in self.ws_buttons.items():
+                is_active = self.ws_map.get(ws_id) == mon_name
+                btn.set_active(is_active)
+                is_default = is_active and default_ws_by_mon.get(mon_name) == ws_id
+                if is_default:
+                    btn.add_css_class("ws-default")
+                    btn.set_tooltip_text(
+                        f"Workspace {ws_id} (padrão em {mon_name})"
+                    )
+                else:
+                    btn.remove_css_class("ws-default")
+                    btn.set_tooltip_text(
+                        f"Workspace {ws_id} → {mon_name}"
+                        if is_active
+                        else f"Atribuir workspace {ws_id} a {mon_name}"
+                    )
+
+            for mon_name, card in self.ws_cards.items():
+                if hasattr(card, "_range_lbl"):
+                    rng = format_ws_ranges(
+                        self.get_monitor_workspaces(mon_name)
+                    ).replace("-", "–")
+                    card._range_lbl.set_text(rng)
+            self._updating_ui = False
+
+        # --- Lua generation & Hyprland apply ---
+
+        def _generate_monitors_lua(self) -> str:
+            return generate_monitors_lua_from_state(
+                self.monitors, self.ws_map, self.persistent_ws
+            )
+
+        def _on_apply_clicked(self, _btn):
+            self._normalize_positions(redraw=True)
+            HYPR_DIR.mkdir(parents=True, exist_ok=True)
+            lua_src = self._generate_monitors_lua()
+            MONITORS_LUA.write_text(lua_src, encoding="utf-8")
+
+            rc, _, err = run_cmd(["hyprctl", "reload"])
+            if rc != 0:
+                self.show_toast(
+                    f"Salvo em monitors.lua, mas hyprctl reload falhou: {err}"
+                )
+                return
+
+            # Move already-open workspaces (1..10) to their newly assigned monitors
+            try:
+                open_ws = hyprctl_json("workspaces")
+                for w in open_ws:
+                    wid = w.get("id")
+                    cur_mon = w.get("monitor")
+                    target_mon = self.ws_map.get(wid)
+                    if target_mon and cur_mon != target_mon:
+                        run_cmd(
+                            [
+                                "hyprctl",
+                                "dispatch",
+                                f'hl.dsp.workspace.move({{ workspace = {int(wid)}, monitor = "{target_mon}" }})',
+                            ]
+                        )
+            except Exception:
+                pass
+
+            self.show_toast(
+                "Layout e workspaces aplicados e salvos em monitors.lua!"
+            )
+
+        # --- Profiles ---
+
+        def _load_profiles_file(self):
+            if PROFILES_JSON.exists():
+                try:
+                    self.profiles = json.loads(
+                        PROFILES_JSON.read_text(encoding="utf-8")
+                    )
+                except Exception:
+                    self.profiles = {}
+            else:
+                self.profiles = {}
+
+        def _save_profiles_file(self):
+            HYPR_DIR.mkdir(parents=True, exist_ok=True)
+            PROFILES_JSON.write_text(
+                json.dumps(self.profiles, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+        def _refresh_profile_dropdown(self, select_name: str | None = None):
+            self._updating_ui = True
+            names = ["Perfis…"] + sorted(self.profiles.keys())
+            self.profile_model.splice(
+                0, self.profile_model.get_n_items(), names
+            )
+            if select_name and select_name in names:
+                self.profile_dropdown.set_selected(names.index(select_name))
+            else:
+                self.profile_dropdown.set_selected(0)
+            self._updating_ui = False
+
+        def _on_profile_selected(self, dropdown, _param):
+            if self._updating_ui:
+                return
+            idx = dropdown.get_selected()
+            if idx <= 0:
+                return
+            name = self.profile_model.get_string(idx)
+            prof = self.profiles.get(name)
+            if not prof:
+                return
+
+            mon_by_name = {m.name: m for m in self.monitors}
+            for md in prof.get("monitors", []):
+                m = mon_by_name.get(md["name"])
+                if m:
+                    m.apply_profile_dict(md)
+
+            self.ws_map.clear()
+            for ws_str, mon_name in prof.get("workspaces", {}).items():
+                if mon_name in mon_by_name and str(ws_str).isdigit():
+                    self.ws_map[int(ws_str)] = mon_name
+
+            self.persistent_ws = bool(prof.get("persistent", False))
+            self._updating_ui = True
+            self.persist_switch.set_active(self.persistent_ws)
+            self._updating_ui = False
+
+            self._sync_selected_controls()
+            self._sync_workspace_buttons()
+            self.canvas.queue_draw()
+            self.show_toast(f"Perfil '{name}' carregado (clique em Aplicar)")
+
+        def _on_save_profile_clicked(self, _btn):
+            dialog = Adw.AlertDialog(
+                heading="Salvar Perfil",
+                body="Escolha um nome para salvar o layout de monitores e workspaces atual.",
+            )
+            entry = Gtk.Entry(
+                placeholder_text="Ex: Mesa Dell, Tablet, Só Notebook"
+            )
+            cur_idx = self.profile_dropdown.get_selected()
+            if cur_idx > 0:
+                entry.set_text(self.profile_model.get_string(cur_idx))
+            dialog.set_extra_child(entry)
+            dialog.add_response("cancel", "Cancelar")
+            dialog.add_response("save", "Salvar")
+            dialog.set_response_appearance(
+                "save", Adw.ResponseAppearance.SUGGESTED
+            )
+            dialog.set_default_response("save")
+
+            def on_resp(_dlg, response):
+                if response != "save":
+                    return
+                name = entry.get_text().strip()
+                if not name:
+                    return
+                self._normalize_positions(redraw=True)
+                self.profiles[name] = {
+                    "monitors": [m.to_profile_dict() for m in self.monitors],
+                    "workspaces": {str(k): v for k, v in self.ws_map.items()},
+                    "persistent": self.persistent_ws,
+                }
+                self._save_profiles_file()
+                self._refresh_profile_dropdown(select_name=name)
+                self.show_toast(f"Perfil '{name}' salvo!")
+
+            dialog.connect("response", on_resp)
+            dialog.present(self)
+
+        def _on_delete_profile_clicked(self, _btn):
+            idx = self.profile_dropdown.get_selected()
+            if idx <= 0:
+                self.show_toast("Selecione um perfil para excluir")
+                return
+            name = self.profile_model.get_string(idx)
+            if name in self.profiles:
+                del self.profiles[name]
+                self._save_profiles_file()
+                self._refresh_profile_dropdown()
+                self.show_toast(f"Perfil '{name}' excluído")
+
+    class HyprDisplaysApp(Adw.Application):
+        def __init__(self):
+            super().__init__(
+                application_id="com.igo.HyprDisplays",
+                flags=Gio.ApplicationFlags.FLAGS_NONE,
+            )
+
+        def do_activate(self):
+            style_mgr = Adw.StyleManager.get_default()
+            style_mgr.set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+
+            provider = Gtk.CssProvider()
+            provider.load_from_data(CSS.encode("utf-8"))
+            Gtk.StyleContext.add_provider_for_display(
+                Gdk.Display.get_default(),
+                provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+            )
+
+            win = self.props.active_window
+            if not win:
+                win = HyprDisplaysWindow(self)
+            win.present()
+
+
+if __name__ == "__main__":
+    if not _HAS_GTK:
+        sys.stderr.write("GTK4 / Libadwaita não disponíveis.\n")
+        sys.exit(1)
+    app = HyprDisplaysApp()
+    sys.exit(app.run(sys.argv))

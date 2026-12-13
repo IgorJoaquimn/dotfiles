@@ -1,0 +1,27 @@
+# Passwordless sudo rules template (copy to sudoers/99-<USER>-agent and replace <USER>)
+# Install with:
+#   sudo install -m 0440 -o root -g root sudoers/99-<USER>-agent /etc/sudoers.d/99-<USER>-agent && sudo visudo -c
+
+Cmnd_Alias AGENT_PKG_SVC = \
+    /usr/bin/pacman, \
+    /usr/bin/systemctl
+
+Cmnd_Alias AGENT_DIAG = \
+    /usr/bin/journalctl, \
+    /usr/bin/dmesg, \
+    /usr/bin/lsblk, \
+    /usr/bin/smartctl
+
+Cmnd_Alias AGENT_NET = \
+    /usr/bin/nmcli, \
+    /usr/bin/ip, \
+    /usr/bin/ufw, \
+    /usr/bin/iptables, \
+    /usr/bin/wg-quick
+
+Cmnd_Alias AGENT_CONTAINERS = \
+    /usr/bin/docker, \
+    /usr/bin/podman, \
+    /usr/bin/virsh
+
+<USER> ALL=(ALL) NOPASSWD: AGENT_PKG_SVC, AGENT_DIAG, AGENT_NET, AGENT_CONTAINERS

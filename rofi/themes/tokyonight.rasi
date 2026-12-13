@@ -1,75 +1,151 @@
 /**
- * Tokyo Night theme for Rofi
+ * Refined Tokyo Night theme for Rofi (Vercel Geist / Linear minimal aesthetic)
  */
 
 * {
-    bg0: #1a1b26;
-    bg1: #24283b;
-    bg2: #414868;
-    fg:  #c0caf5;
-    accent: #7aa2f7;
-    urgent: #f7768e;
+    bg0:           #16161ee6;
+    bg1:           #1a1b26cc;
+    bg-selected:   #24283b;
+    border-subtle: #292e42;
+    border-window: #3b4261;
+    fg:            #c0caf5;
+    fg-dim:        #a9b1d6;
+    fg-muted:      #565f89;
+    accent:        #7aa2f7;
+    accent-soft:   #7aa2f722;
+    accent-border: #7aa2f744;
+    accent-alt:    #bb9af7;
+    urgent:        #f7768e;
 
     background-color: transparent;
-    text-color: @fg;
-    font: "Fira Mono 12";
+    text-color:       @fg;
+    font:             "FiraCode Nerd Font 11";
 }
 
 window {
     background-color: @bg0;
-    border: 2px;
-    border-color: @accent;
-    border-radius: 10px;
-    width: 600px;
-    padding: 20px;
+    border:           1px;
+    border-color:     @border-window;
+    border-radius:    12px;
+    width:            560px;
+    padding:          16px;
 }
 
 mainbox {
-    children: [ inputbar, listview ];
-    spacing: 15px;
+    children:         [ inputbar, listview, mode-switcher ];
+    spacing:          12px;
+    background-color: transparent;
 }
 
 inputbar {
-    children: [ prompt, entry ];
+    children:         [ prompt, entry ];
     background-color: @bg1;
-    border-radius: 5px;
-    padding: 10px;
+    border:           1px;
+    border-color:     @border-subtle;
+    border-radius:    8px;
+    padding:          9px 12px;
+    spacing:          10px;
 }
 
 prompt {
-    background-color: @accent;
-    text-color: @bg0;
-    padding: 0 10px;
-    border-radius: 3px;
+    background-color: @accent-soft;
+    text-color:       @accent;
+    padding:          3px 10px;
+    border-radius:    6px;
+    vertical-align:   0.5;
 }
 
 entry {
-    placeholder: "Search...";
-    placeholder-color: @bg2;
-    padding: 0 10px;
+    placeholder:       "Search...";
+    placeholder-color: @fg-muted;
+    text-color:        @fg;
+    vertical-align:    0.5;
+    cursor:            text;
 }
 
 listview {
-    lines: 10;
-    columns: 1;
-    fixed-height: false;
+    lines:            8;
+    columns:          1;
+    fixed-height:     false;
+    dynamic:          true;
+    scrollbar:        false;
+    spacing:          4px;
+    background-color: transparent;
 }
 
 element {
-    padding: 8px;
-    border-radius: 5px;
+    padding:          8px 10px;
+    spacing:          10px;
+    border:           1px;
+    border-color:     transparent;
+    border-radius:    8px;
+    background-color: transparent;
+    text-color:       @fg-dim;
+    cursor:           pointer;
 }
 
-element selected {
-    background-color: @accent;
-    text-color: @bg0;
+element normal.urgent,
+element alternate.urgent {
+    text-color: @urgent;
+}
+
+element normal.active,
+element alternate.active {
+    text-color: @accent-alt;
+}
+
+element selected.normal {
+    background-color: @bg-selected;
+    border-color:     @accent-border;
+    text-color:       @accent;
+}
+
+element selected.urgent {
+    background-color: #f7768e26;
+    border-color:     #f7768e55;
+    text-color:       @urgent;
+}
+
+element selected.active {
+    background-color: @bg-selected;
+    border-color:     #bb9af744;
+    text-color:       @accent-alt;
 }
 
 element-icon {
-    size: 24px;
-    padding: 0 10px 0 0;
+    size:             22px;
+    vertical-align:   0.5;
+    background-color: transparent;
+    cursor:           inherit;
 }
 
 element-text {
-    vertical-align: 0.5;
+    vertical-align:   0.5;
+    background-color: transparent;
+    text-color:       inherit;
+    cursor:           inherit;
+}
+
+mode-switcher {
+    spacing:          8px;
+    padding:          4px 0px 0px 0px;
+    background-color: transparent;
+}
+
+button {
+    padding:          6px 10px;
+    border:           1px;
+    border-color:     @border-subtle;
+    border-radius:    8px;
+    background-color: @bg1;
+    text-color:       @fg-muted;
+    horizontal-align: 0.5;
+    vertical-align:   0.5;
+    cursor:           pointer;
+}
+
+button selected {
+    background-color: @bg-selected;
+    border-color:     @accent-border;
+    text-color:       @accent;
 }

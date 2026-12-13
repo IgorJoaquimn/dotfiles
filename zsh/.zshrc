@@ -81,3 +81,7 @@ alias g='git'
 
 # Source bash editor config if shared
 [[ -f ~/.config/bash/.bashrc_editor ]] && source ~/.config/bash/.bashrc_editor
+
+
+# Added by Antigravity CLI installer
+export PATH="$HOME/.local/bin:$PATH"

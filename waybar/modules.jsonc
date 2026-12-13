@@ -2,49 +2,51 @@
     "hyprland/workspaces": {
         "format": "{icon}",
         "all-outputs": false,
-        "on-scroll-up": "hyprctl dispatch split-cycleworkspaces -1",
-        "on-scroll-down": "hyprctl dispatch split-cycleworkspaces +1",
+        "on-scroll-up": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e-1\" })'",
+        "on-scroll-down": "hyprctl dispatch 'hl.dsp.focus({ workspace = \"e+1\" })'",
         "persistent-workspaces": { "*": 5 },
-        "cursor" : true,
+        "cursor": true,
         "format-icons": {
             "active": "󰮯",
+            "default": "",
             "persistent": "",
             "empty": ""
-         }
+        }
     },
 
-    "hyprland/window" : {
-        "max-length": 45
+    "hyprland/window": {
+        "max-length": 40
     },
 
     "cpu": {
         "interval": 30,
-        "format":" {usage}%",
+        "format": " {usage}%",
         "cursor": true,
-        "on-click": "hyprctl dispatch exec '[float] kitty -e btop'",
+        "on-click": "hyprctl dispatch 'hl.dsp.exec_cmd(\"kitty -e btop\", { float = true })'",
         "states": {
             "warning": 80,
             "critical": 90
         }
     },
 
-    "tray" : {
-        "icon-size": 13,
-        "spacing": 12,
+    "tray": {
+        "icon-size": 14,
+        "spacing": 10,
         "cursor": true
     },
 
     "load": {
         "interval": 30,
-        "format": " {load1}%",
+        "format": " {load1}",
         "cursor": true,
-        "on-click": "hyprctl dispatch exec '[float] kitty -e btop'"
+        "on-click": "hyprctl dispatch 'hl.dsp.exec_cmd(\"kitty -e btop\", { float = true })'"
     },
 
     "memory": {
         "interval": 10,
-        "format": "  {used:0.1f}G/{total:0.1f}G",
-        "on-click": "hyprctl dispatch exec '[float] kitty -e btop'",
+        "format": " {used:0.1f}G/{total:0.1f}G",
+        "cursor": true,
+        "on-click": "hyprctl dispatch 'hl.dsp.exec_cmd(\"kitty -e btop\", { float = true })'",
         "states": {
             "warning": 80,
             "critical": 90
@@ -55,24 +57,26 @@
         "interval": 10,
         "format": "CPU {icon} {temperatureC}°",
         "critical-threshold": 90,
-        "format-icons": ["","","","",""]	
+        "format-icons": ["", "", "", "", ""]
     },
 
     "backlight": {
-        "scroll-step" : 2,
+        "scroll-step": 2,
         "format": "{icon}",
-        "tooltip-format" : "{percent}%",
-        "format-icons": [ "󰃞", "󰃝", "󰃟", "󰃠" ]
+        "tooltip-format": "Brightness: {percent}%",
+        "cursor": true,
+        "format-icons": ["󰃞", "󰃝", "󰃟", "󰃠"]
     },
 
     "pulseaudio": {
         "format": "{icon}",
         "format-bluetooth": "{icon}",
-        "on-click": "hyprctl dispatch exec 'pavucontrol -t 4'",
+        "on-click": "hyprctl dispatch 'hl.dsp.exec_cmd(\"pavucontrol -t 4\")'",
         "on-click-right": "pactl set-sink-mute @DEFAULT_SINK@ toggle",
-        "tooltip-format": "{volume}%",
-        "format-muted": "<span size='12pt'>󰝟</span>",
+        "tooltip-format": "{desc}\nVolume: {volume}%",
+        "format-muted": "<span size='11pt'>󰝟</span>",
         "scroll-step": 2,
+        "cursor": true,
         "format-icons": {
             "headphone": "",
             "hands-free": "",
@@ -81,9 +85,9 @@
             "portable": "",
             "car": "",
             "default": [
-                "<span size='12pt'>󰕿</span>",
-                "<span size='12pt'>󰖀</span>",
-                "<span size='12pt'>󰕾</span>"
+                "<span size='11pt'>󰕿</span>",
+                "<span size='11pt'>󰖀</span>",
+                "<span size='11pt'>󰕾</span>"
             ]
         }
     },
@@ -92,7 +96,7 @@
         "min": 0,
         "max": 100,
         "cursor": true,
-        "on-click-right": "hyprctl dispatch exec 'pavucontrol -t 4'"
+        "on-click-right": "hyprctl dispatch 'hl.dsp.exec_cmd(\"pavucontrol -t 4\")'"
     },
 
     "backlight/slider": {
@@ -112,11 +116,11 @@
         "menu": "on-click",
         "menu-file": "$HOME/.config/waybar/context/network.xml",
         "menu-actions": {
-  			"action-1": "nmcli radio wifi off",
-  			"action-2": "nmcli radio wifi on",
-            "action-3": "hyprctl dispatch exec '[float] kitty -e nmtui'",
-            "action-4": "hyprctl dispatch exec nm-connection-editor"
-  		}
+            "action-1": "nmcli radio wifi off",
+            "action-2": "nmcli radio wifi on",
+            "action-3": "hyprctl dispatch 'hl.dsp.exec_cmd(\"kitty -e nmtui\", { float = true })'",
+            "action-4": "hyprctl dispatch 'hl.dsp.exec_cmd(\"nm-connection-editor\")'"
+        }
     },
 
     "bluetooth": {
@@ -129,58 +133,63 @@
         "tooltip-format": "{device_enumerate}",
         "tooltip-format-enumerate-connected": "{device_alias}",
         "tooltip-format-enumerate-connected-battery": "{device_alias}   {device_battery_percentage}%",
-        "on-click": "hyprctl dispatch exec blueman-manager",
+        "on-click": "hyprctl dispatch 'hl.dsp.exec_cmd(\"blueman-manager\")'",
         "on-click-right": "bluetoothctl show | grep -q 'Powered: yes' && bluetoothctl power off || bluetoothctl power on"
     },
 
     "battery": {
-        "interval": 20,
+        "interval": 5,
         "full-at": 100,
         "tooltip": true,
-        "format-full": "{icon} {capacity}%",
         "format": "{icon} {capacity}%",
-        "format-time": "{H}:{M:02}",
-        "format-charging": " {capacity}% ({time})",
-        "format-icons": ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂂", "󰁹"],
+        "format-full": "{icon} {capacity}%",
+        "format-charging": " {capacity}%",
+        "format-plugged": " {capacity}%",
+        "tooltip-format": "{timeTo}\nPower: {power:.1f}W",
+        "format-icons": ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"],
         "states": {
-            "warning": 30,
+            "warning": 25,
             "critical": 15
         }
     },
 
     "clock": {
-        "timezone": "America/Argentina/Buenos_Aires",
+        "format": "{:%H:%M}",
+        "format-alt": "{:%a, %d %b %Y · %H:%M}",
         "tooltip-format": "<tt><small>{calendar}</small></tt>",
-        "format-alt": "{:%H:%M %d %B %Y}",
-        "on-click-right": "hyprctl dispatch exec 'alacritty --class=peaclock -e peaclock'",
+        "cursor": true,
         "calendar": {
             "mode": "year",
             "weeks-pos": "right",
             "mode-mon-col": 3,
             "format": {
-                "months": "<span color='#acb0d0'><b>{}</b></span>",
-                "days": "<span color='#acb0d0'><b>{}</b></span>",
+                "months": "<span color='#bb9af7'><b>{}</b></span>",
+                "days": "<span color='#c0caf5'>{}</span>",
                 "weeks": "<span color='#7aa2f7'><b>W{}</b></span>",
                 "weekdays": "<span color='#e0af68'><b>{}</b></span>",
-                "today": "<span color='#41a6b5'><b><u>{}</u></b></span>"
+                "today": "<span color='#7aa2f7'><b><u>{}</u></b></span>"
             }
         }
     },
 
     "mpris": {
-        "format": "{artist} - {title}",
-        "tooltip-format" : "{album}",
+        "format": "󰎈 {artist} - {title}",
+        "tooltip-format": "{player} · {album}",
         "format-paused": " {artist} - {title}",
         "on-click": "playerctl play-pause",
         "on-scroll-up": "playerctl previous",
         "on-scroll-down": "playerctl next",
-        "max-length": 45
+        "cursor": true,
+        "max-length": 30
     },
 
     "power-profiles-daemon": {
         "format": "{icon}",
-        "tooltip-format": "Power profile: {profile}",
+        "tooltip": true,
+        "tooltip-format": "Power profile: {profile}\nDriver: {driver}\nClick to cycle",
+        "cursor": true,
         "format-icons": {
+            "default": "",
             "performance": "",
             "balanced": "",
             "power-saver": ""
@@ -189,34 +198,40 @@
 
     "custom/start": {
         "format": "",
+        "tooltip": false,
+        "cursor": true,
         "on-click": "rofi -show drun &"
     },
 
-    "custom/ctlcenter" : {
-        "tooltip" : false,
-        "format" : "",
+    "custom/ctlcenter": {
+        "format": "",
+        "tooltip": true,
+        "tooltip-format": "Control Center\nLeft-click: Menu\nRight-click: Power Menu",
+        "cursor": true,
+        "on-click-right": "$HOME/.local/bin/powermenu.sh",
         "menu": "on-click",
         "menu-file": "$HOME/.config/waybar/context/ctlcenter.xml",
         "menu-actions": {
-            "action-1-1": "hyprctl dispatch exec '[float] kitty -e htop'",
-            "action-1-2": "hyprctl dispatch exec 'kitty -e btop'",
-
+            "action-1-1": "hyprctl dispatch 'hl.dsp.exec_cmd(\"kitty -e htop\", { float = true })'",
+            "action-1-2": "hyprctl dispatch 'hl.dsp.exec_cmd(\"kitty -e btop\")'",
+            "action-4-1": "command -v hyprlock >/dev/null && hyprlock || loginctl lock-session",
+            "action-4-2": "systemctl suspend",
             "action-4-3": "systemctl reboot",
-            "action-4-4": "hyprctl dispatch exit",
+            "action-4-4": "hyprctl dispatch 'hl.dsp.exit()'",
             "action-4-5": "systemctl poweroff",
-
+            "action-5": "$HOME/.local/bin/powermenu.sh",
             "action-6": "hyprctl reload"
-  		}
+        }
     },
 
-    "custom/arrow-left":  { 
-        "format": "", 
-        "tooltip": false, 
+    "custom/arrow-left": {
+        "format": "",
+        "tooltip": false,
         "cursor": true
     },
-    
-    "custom/arrow-right": { 
-        "format": "",  
+
+    "custom/arrow-right": {
+        "format": "",
         "tooltip": false,
         "cursor": true
     },
@@ -224,27 +239,30 @@
     "group/group-volume": {
         "orientation": "horizontal",
         "drawer": {
-            "transition-duration": 600,
+            "transition-duration": 350,
             "transition-left-to-right": true
         },
-        "modules" : [
-            "pulseaudio", "pulseaudio/slider"
+        "modules": [
+            "pulseaudio",
+            "pulseaudio/slider"
         ]
     },
 
     "group/group-backlight": {
         "orientation": "horizontal",
         "drawer": {
-            "transition-duration": 600,
+            "transition-duration": 350,
             "transition-left-to-right": true
         },
-        "modules" : [
-            "backlight", "backlight/slider"
+        "modules": [
+            "backlight",
+            "backlight/slider"
         ]
     },
 
     "custom/gpu-usage": {
         "interval": 10,
+        "exec-if": "command -v nvidia-smi",
         "exec": "nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits",
         "format": "󰾲 {}%",
         "tooltip": false
@@ -252,6 +270,7 @@
 
     "custom/gpu-vram": {
         "interval": 10,
+        "exec-if": "command -v nvidia-smi",
         "exec": "nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits | awk -F', ' '{printf \"%.1fG/%.1fG\", $1/1024, $2/1024}'",
         "format": " {}",
         "tooltip": false
@@ -259,6 +278,7 @@
 
     "custom/gpu-temp": {
         "interval": 10,
+        "exec-if": "command -v nvidia-smi",
         "exec": "nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits",
         "format": "GPU  {}°",
         "tooltip": false

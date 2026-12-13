@@ -1,2 +1,17 @@
-# Ignore machine-specific configs
+# Machine-specific & generated configs
 hypr/local.conf
+hypr/local.lua
+hypr/monitors.lua
+hypr/display-profiles.json
+sudoers/99-*-agent
+
+# Python & caches
+**/__pycache__/
+*.py[cod]
+
+# Secrets & local databases
+.env
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*

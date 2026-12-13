@@ -1,164 +1,271 @@
 @import "colors/colors.css";
 
 * {
-    font-family: 'Fira Mono';
-	border: none;
-	border-radius: 0;
-	min-height: 0;
-	margin: 0;
-	padding: 0;
-	text-shadow: none;
+    font-family: 'FiraCode Nerd Font', 'Fira Mono';
+    border: none;
+    border-radius: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    text-shadow: none;
 }
 
-#waybar {
-    font-weight: 700;
+window#waybar {
+    font-weight: 600;
     background: transparent;
-    font-size: 14px;
+    font-size: 13px;
     color: @fg;
 }
 
-/* global paddings */
+/* ---<==== Floating Island Pills ====>--- */
+#right,
+#left,
+#right-hidden-top,
+#left-hidden-top,
+#clock {
+    background: @module-bg;
+    border: 1px solid @border;
+    border-radius: 12px;
+    transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+#left-hidden-top,
+#right-hidden-top {
+    padding: 3px 10px;
+}
+
+#left {
+    padding: 3px 8px;
+    margin-left: 8px;
+}
+
+#right {
+    padding: 3px 10px;
+    margin-right: 8px;
+}
+
+#clock {
+    padding: 3px 16px;
+    color: @fg;
+    font-weight: 600;
+}
+
+#clock:hover {
+    border-color: @border-strong;
+    color: @blue;
+}
+
+/* ---<==== Module Spacing & Micro-Interactions ====>--- */
 #temperature,
-#bluetooth, 
-#battery, 
+#bluetooth,
+#battery,
 #memory,
 #mpris,
 #window,
-#cpu, 
+#cpu,
 #load,
 #custom-gpu-usage,
 #custom-gpu-vram,
 #custom-gpu-temp {
     padding: 1px 7px;
+    border-radius: 8px;
 }
 
-#network, 
-#tray {
-    padding: 1px 6px;
-}
-
+#power-profiles-daemon,
 #backlight,
-#pulseaudio {
-    padding: 1px 8px;
+#pulseaudio,
+#network {
+    padding: 1px 6px;
+    border-radius: 8px;
+    transition: color 180ms ease, background-color 180ms ease;
 }
 
-#pulseaudio {
-    padding-left: 4px;
+#tray {
+    padding: 1px 4px 1px 6px;
+    margin-left: 2px;
+}
+
+#tray > .passive {
+    -gtk-icon-effect: dim;
+}
+
+#tray > .needs-attention {
+    -gtk-icon-effect: highlight;
+    color: @red;
 }
 
 #backlight-slider,
 #pulseaudio-slider {
-    padding: 0 7px 0 2px;
+    padding: 0 6px 0 2px;
 }
 
-#workspaces, 
-#bluetooth, 
-#battery, 
-#memory, 
-#temperature, 
+#workspaces,
+#bluetooth,
+#battery,
+#memory,
+#temperature,
 #cpu,
 #mpris,
 #window,
-#load {
-    margin: 0 3px;
-} 
+#load,
+#power-profiles-daemon {
+    margin: 0 2px;
+}
+
+#pulseaudio,
+#backlight {
+    margin: 0 1px;
+}
 
 #custom-gpu-usage,
 #custom-gpu-vram,
 #custom-gpu-temp {
-    margin: 0 10px;
-} 
-
-#right, 
-#left,
-#right-hidden-top, 
-#left-hidden-top {
-    padding: 2px 10px;
-    border-radius: 15px;
-    background: @module-bg;
+    margin: 0 6px;
 }
 
-#right-hidden-top,
-#left-hidden-top {
-    padding: 0 12px;
+#custom-start,
+#custom-ctlcenter,
+#custom-arrow-left,
+#custom-arrow-right {
+    padding: 1px 5px;
+    border-radius: 8px;
+    transition: color 180ms ease, background-color 180ms ease;
 }
 
-#right, #left  {
-    margin: 0 8px;
-}
-
-#clock {
-    background: @module-bg;
-    padding: 1px 18px;
-    border-radius: 15px;
+#custom-start {
+    margin-right: 2px;
+    color: @blue;
 }
 
 #custom-ctlcenter {
-    margin-left: 7px;
+    margin-left: 2px;
+    color: @blue;
 }
 
-#power-profiles-daemon,
-#custom-start {
-    margin-right: 7px;
+#custom-arrow-left,
+#custom-arrow-right {
+    color: @muted;
 }
 
-#cpu.critical,
-#memory.critical, 
-#battery.critical,
-#network.disabled,
-#temperature.critical, 
-#network.disconnected,
+#custom-start:hover,
+#custom-ctlcenter:hover,
+#custom-arrow-left:hover,
+#custom-arrow-right:hover,
+#power-profiles-daemon:hover,
+#pulseaudio:hover,
+#backlight:hover,
+#mpris:hover,
+#cpu:hover,
+#load:hover,
+#memory:hover {
+    background-color: @hover-bg;
+}
+
+#custom-arrow-left:hover,
+#custom-arrow-right:hover {
+    color: @fg;
+}
+
+/* ---<==== Workspaces ====>--- */
+#workspaces button {
+    color: @workspace-fg;
+    font-size: 13px;
+    border-radius: 8px;
+    padding: 1px 6px;
+    margin: 0 2px;
+    background: transparent;
+    transition: color 180ms ease, background-color 180ms ease;
+}
+
+#workspaces button.empty:not(.active) {
+    color: @inactive;
+}
+
+#workspaces button.active {
+    color: @blue;
+    background-color: rgba(122, 162, 247, 0.12);
+}
+
+#workspaces button.urgent {
+    color: @red;
+    background-color: rgba(247, 118, 142, 0.16);
+}
+
+#workspaces button:hover {
+    color: @fg;
+    background-color: @hover-bg;
+    box-shadow: none;
+}
+
+/* ---<==== Semantic States ====>--- */
 #power-profiles-daemon.performance {
-	color: @red;
+    color: @red;
 }
 
-#cpu.warning,
-#memory.warning, 
-#battery.warning,
-#temperature.warning {
-	color: @yellow;
-    background: unset;
+#power-profiles-daemon.balanced {
+    color: @blue;
 }
 
 #power-profiles-daemon.power-saver {
     color: @green;
 }
 
-#custom-start,
-#custom-ctlcenter {
-    color: @blue;
+#battery.charging,
+#battery.plugged {
+    color: @green;
 }
 
-#workspaces button {
-    color: @workspace-fg;
-    font-size: 14px;
-    border-radius: 100%;
-    padding: 0 2px;
-    margin: 0 3px;
-}
-/* 
-#workspaces button.empty:not(.active) {
-    color: @inactive;
-} */
-
-#workspaces button:hover {
-    background: transparent;
+#battery.warning:not(.charging) {
+    color: @yellow;
 }
 
+@keyframes blink {
+    to {
+        color: @fg;
+        background-color: rgba(247, 118, 142, 0.24);
+    }
+}
+
+#battery.critical:not(.charging) {
+    color: @red;
+    animation-name: blink;
+    animation-duration: 1.2s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+}
+
+#cpu.warning,
+#memory.warning,
+#temperature.warning {
+    color: @yellow;
+}
+
+#cpu.critical,
+#memory.critical,
+#temperature.critical,
+#network.disabled,
+#network.disconnected {
+    color: @red;
+}
+
+#pulseaudio.muted,
 #mpris.paused {
-    color: @inactive;
+    color: @muted;
 }
 
-/* ---<==== Misc ====>--- */
+/* ---<==== Tooltips & Context Menus ====>--- */
 tooltip {
-    border-radius: 15px;
     background: @tooltip-bg;
+    border: 1px solid @border-strong;
+    border-radius: 10px;
 }
 
 tooltip label {
-    padding: 3px 10px;
+    padding: 6px 10px;
     color: @fg;
-	font-weight: 700;
+    font-weight: 500;
+    font-size: 12px;
 }
 
 .popup * {
@@ -166,38 +273,53 @@ tooltip label {
     outline: none;
 }
 
-menu, menu {
-    border-radius: 10px;
-    font-weight: 700;
-    color: @fg;
+menu {
     background: @tooltip-bg;
-}
-
-menu > *, menu > * {
-    padding: 3px 0px;
-}
-
-menu > *:hover, menu > *:hover{
+    border: 1px solid @border-strong;
     border-radius: 10px;
-    background-color: @inactive;
+    padding: 4px;
+    color: @fg;
+    font-weight: 500;
+    font-size: 13px;
 }
 
-/* Sliders */
+menu menuitem {
+    padding: 5px 10px;
+    border-radius: 6px;
+    transition: background-color 150ms ease, color 150ms ease;
+}
 
+menu menuitem:hover {
+    background-color: @hover-bg;
+    color: @blue;
+}
+
+menu separator {
+    background-color: @border;
+    margin: 4px 6px;
+    min-height: 1px;
+}
+
+/* ---<==== Sliders ====>--- */
 slider {
+    min-height: 0;
+    min-width: 0;
     opacity: 0;
+    background-image: none;
+    border: none;
     box-shadow: none;
 }
 
 trough {
-    min-width: 50px;
-    min-height: 5px;
-    border-radius: 8px;
-    background: @inactive;
+    min-width: 56px;
+    min-height: 4px;
+    border-radius: 999px;
+    background: @surface-elevated;
 }
 
 trough highlight {
-    border-radius: 8px;
-    background-color: @fg;
+    min-height: 4px;
+    border-radius: 999px;
+    background-color: @blue;
     background-image: none;
 }

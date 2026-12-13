@@ -8,11 +8,29 @@ NC='\033[0m' # No Color
 
 echo -e "${BLUE}Starting dotfiles installation...${NC}"
 
-# Define dependencies
+# Detect host chassis (laptop vs desktop) and GPU
+IS_LAPTOP=false
+if ls /sys/class/power_supply/BAT* >/dev/null 2>&1; then
+    IS_LAPTOP=true
+fi
+HOST_PROFILE="desktop"
+if [ "$IS_LAPTOP" = true ]; then
+    HOST_PROFILE="laptop"
+fi
+
+HAS_NVIDIA=false
+if command -v nvidia-smi >/dev/null 2>&1 || (command -v lspci >/dev/null 2>&1 && lspci | grep -qi nvidia); then
+    HAS_NVIDIA=true
+fi
+
+echo -e "${BLUE}Detected profile: ${GREEN}${HOST_PROFILE}${NC} (NVIDIA GPU: ${HAS_NVIDIA})${NC}"
+
+# Define dependencies (common across laptop & desktop)
 dependencies=(
     "hyprland"
     "swaybg"
     "hypridle"
+    "hyprlock"
     "kitty"
     "waybar"
     "rofi-wayland"
@@ -21,8 +39,19 @@ dependencies=(
     "ttf-firacode-nerd"
     "ttf-fira-mono"
     "thunar"
+    "gvfs"
+    "gvfs-mtp"
+    "tumbler"
+    "ffmpegthumbnailer"
+    "poppler-glib"
+    "webp-pixbuf-loader"
+    "thunar-volman"
+    "thunar-archive-plugin"
+    "file-roller"
+    "wl-clipboard"
     "yazi"
     "dunst"
+    "libnotify"
     "zsh"
     "starship"
     "fzf"
@@ -47,7 +76,14 @@ dependencies=(
     "papirus-icon-theme"
     "tokyonight-gtk-theme-git"
     "euporie"
+    "python-gobject"
+    "gtk4"
+    "libadwaita"
 )
+
+if [ "$IS_LAPTOP" = true ]; then
+    dependencies+=("brightnessctl" "upower")
+fi
 
 # Function to check and install dependencies
 install_dependencies() {
@@ -112,14 +148,33 @@ done
 
 # Setup local bin directory and scripts
 echo -e "${BLUE}Setting up local scripts...${NC}"
-mkdir -p "$HOME/.local/bin"
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
 if [ -d "$DOTFILES_DIR/.local/bin" ]; then
     for script in "$DOTFILES_DIR/.local/bin"/*; do
+        [ -f "$script" ] || continue
         script_name=$(basename "$script")
         ln -sf "$script" "$HOME/.local/bin/$script_name"
         chmod +x "$HOME/.local/bin/$script_name"
     done
     echo -e "${GREEN}Local scripts linked and executable${NC}"
+fi
+
+# Generate desktop entry for hypr-displays using current $HOME
+if [ -x "$HOME/.local/bin/hypr-displays" ]; then
+    cat > "$HOME/.local/share/applications/hypr-displays.desktop" <<EOF
+[Desktop Entry]
+Name=Monitores & Workspaces
+GenericName=Display Manager
+Comment=Reordenar monitores e configurar workspaces no Hyprland
+Exec=$HOME/.local/bin/hypr-displays
+Icon=preferences-desktop-display
+Terminal=false
+Type=Application
+Categories=Settings;HardwareSettings;System;
+StartupWMClass=com.igo.HyprDisplays
+Keywords=monitor;display;workspace;hyprland;tela;
+EOF
+    echo -e "${GREEN}hypr-displays desktop entry installed${NC}"
 fi
 
 # Setup systemd services for wallpaper
@@ -171,11 +226,53 @@ if [ -d "/usr/share/sddm/themes" ]; then
     echo -e "${GREEN}SDDM theme configured${NC}"
 fi
 
-# Ensure local configuration files exist to prevent errors
+# Sudoers rules for passwordless agent/admin commands (host-local file, not tracked in git)
+LOCAL_SUDOERS="$DOTFILES_DIR/sudoers/99-${USER}-agent"
+if [ -f "$LOCAL_SUDOERS" ]; then
+    echo -e "${BLUE}Setting up sudoers rules ($LOCAL_SUDOERS)...${NC}"
+    if visudo -cf "$LOCAL_SUDOERS" > /dev/null; then
+        sudo install -m 0440 -o root -g root "$LOCAL_SUDOERS" "/etc/sudoers.d/99-${USER}-agent"
+        echo -e "${GREEN}Sudoers rules installed to /etc/sudoers.d/99-${USER}-agent${NC}"
+    else
+        echo -e "${RED}Error: Invalid sudoers syntax in $LOCAL_SUDOERS. Skipping.${NC}"
+    fi
+fi
+
+# Bootstrap machine-specific local.lua from detected profile template (laptop vs desktop)
 echo -e "${BLUE}Ensuring local configuration files exist...${NC}"
 touch "$HOME/.config/hypr/local.conf"
+if [ ! -s "$HOME/.config/hypr/local.lua" ] && [ -f "$DOTFILES_DIR/hosts/$HOST_PROFILE/local.lua.example" ]; then
+    cp "$DOTFILES_DIR/hosts/$HOST_PROFILE/local.lua.example" "$HOME/.config/hypr/local.lua"
+    echo -e "${GREEN}Bootstrapped ~/.config/hypr/local.lua from hosts/${HOST_PROFILE}/local.lua.example${NC}"
+else
+    touch "$HOME/.config/hypr/local.lua"
+fi
 touch "$HOME/.bashrc_local"
 touch "$HOME/.zshrc_local"
+
+# Enable local git hooks if inside a git repository
+if [ -d "$DOTFILES_DIR/.githooks" ] && [ -d "$DOTFILES_DIR/.git" ]; then
+    git -C "$DOTFILES_DIR" config core.hooksPath .githooks
+    chmod +x "$DOTFILES_DIR/.githooks/"* 2>/dev/null || true
+    echo -e "${GREEN}Configured git hooksPath -> .githooks${NC}"
+fi
+
+# File-level symlinks for Thunar, GTK3, and D-Bus FileManager1 override
+echo -e "${BLUE}Setting up Thunar, GTK3, and default file manager...${NC}"
+mkdir -p "$HOME/.config/Thunar" "$HOME/.config/gtk-3.0" "$HOME/.local/share/dbus-1/services"
+ln -sf "$DOTFILES_DIR/Thunar/uca.xml" "$HOME/.config/Thunar/uca.xml"
+ln -sf "$DOTFILES_DIR/gtk-3.0/settings.ini" "$HOME/.config/gtk-3.0/settings.ini"
+ln -sf "$DOTFILES_DIR/gtk-3.0/gtk.css" "$HOME/.config/gtk-3.0/gtk.css"
+ln -sf "$DOTFILES_DIR/dbus/org.freedesktop.FileManager1.service" "$HOME/.local/share/dbus-1/services/org.freedesktop.FileManager1.service"
+ln -sf "$DOTFILES_DIR/chrome/chrome-flags.conf" "$HOME/.config/chrome-flags.conf"
+
+if command -v xdg-mime &> /dev/null; then
+    xdg-mime default thunar.desktop inode/directory
+fi
+
+if command -v xfconf-query &> /dev/null && [ -x "$HOME/.local/bin/apply_thunar_settings.sh" ]; then
+    "$HOME/.local/bin/apply_thunar_settings.sh"
+fi
 
 # Link .zshrc and starship.toml to their expected locations
 echo -e "${BLUE}Performing additional symlinks for Zsh and Starship...${NC}"
@@ -205,10 +302,11 @@ fi
 # Set dark theme preference
 if command -v gsettings &> /dev/null; then
     echo -e "${BLUE}Applying Tokyo Night GTK and Icon theme...${NC}"
-    gsettings set org.gnome.desktop.interface gtk-theme "Tokyonight-Moon"
-    gsettings set org.gnome.desktop.interface icon-theme "Tokyonight-Light"
+    gsettings set org.gnome.desktop.interface gtk-theme "Tokyonight-Dark"
+    gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dark"
     gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"
-    echo -e "${GREEN}System theme set to Tokyo Night (Moon/Light Icons)${NC}"
+    gsettings set org.gnome.desktop.interface font-name "Adwaita Sans 10"
+    echo -e "${GREEN}System theme set to Tokyonight-Dark (Papirus-Dark icons)${NC}"
 fi
 
 echo -e "${GREEN}Installation complete! Please restart Hyprland to apply all changes.${NC}"

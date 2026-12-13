@@ -1,0 +1,40 @@
+-- Laptop-specific Hyprland Lua template (copied to ~/.config/hypr/local.lua by install.sh)
+local home = os.getenv("HOME")
+
+-- Monitor & workspace layout managed by hypr-displays (~/.config/hypr/monitors.lua)
+local ok_monitors = pcall(dofile, home .. "/.config/hypr/monitors.lua")
+if not ok_monitors then
+    hl.monitor({
+        output   = "eDP-1",
+        mode     = "preferred",
+        position = "0x0",
+        scale    = 1.5,
+    })
+
+    for i = 1, 10 do
+        hl.workspace_rule({
+            workspace = tostring(i),
+            monitor   = "eDP-1",
+            default   = (i == 1),
+        })
+    end
+end
+
+hl.config({
+    input = {
+        kb_layout  = "br",
+        kb_variant = "",
+
+        touchpad = {
+            natural_scroll       = false,
+            scroll_factor        = 0.35,
+            clickfinger_behavior = true,
+            ["tap-to-click"]     = true,
+            disable_while_typing = true,
+        },
+    },
+})
+
+return {
+    wallpaperNext = home .. "/.local/bin/cycle_wallpaper.sh",
+}

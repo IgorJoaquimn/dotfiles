@@ -1,0 +1,38 @@
+-- Desktop-specific Hyprland Lua template (copied to ~/.config/hypr/local.lua by install.sh)
+local home = os.getenv("HOME")
+
+-- NVIDIA Wayland environment variables (for dedicated NVIDIA GPUs, e.g. RTX 4060 Ti)
+hl.env("LIBVA_DRIVER_NAME", "nvidia")
+hl.env("NVD_BACKEND", "direct")
+hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
+hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
+
+-- Monitor & workspace layout managed by hypr-displays (~/.config/hypr/monitors.lua)
+local ok_monitors = pcall(dofile, home .. "/.config/hypr/monitors.lua")
+if not ok_monitors then
+    hl.monitor({
+        output   = "DP-3",
+        mode     = "3840x2160@100",
+        position = "0x0",
+        scale    = 1,
+    })
+
+    for i = 1, 10 do
+        hl.workspace_rule({
+            workspace = tostring(i),
+            monitor   = "DP-3",
+            default   = (i == 1),
+        })
+    end
+end
+
+hl.config({
+    input = {
+        kb_layout  = "br",
+        kb_variant = "",
+    },
+})
+
+return {
+    wallpaperNext = home .. "/.local/bin/cycle_wallpaper.sh",
+}

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "[pre-commit] Running dotfiles validation..."
+bash -n install.sh
+python3 -m py_compile .local/bin/hypr-displays
+python3 -m unittest discover -s tests -v
+if command -v luac >/dev/null 2>&1; then
+    luac -p hypr/hyprland.lua hosts/laptop/local.lua.example hosts/desktop/local.lua.example
+fi
+echo "[pre-commit] All checks passed!"

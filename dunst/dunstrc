@@ -1,45 +1,114 @@
+# Dunst configuration — Refined Tokyo Night (Geist / Linear minimal aesthetic)
+# Target: Dunst 1.13.2 on Hyprland (Wayland)
+
 [global]
+    ### Display ###
     monitor = 0
     follow = mouse
-    width = 300
+
+    ### Geometry ###
+    width = 320
     height = (0, 300)
     origin = top-right
-    offset = (10, 10)
+    offset = (12, 44)
     scale = 0
-    notification_limit = 0
+    notification_limit = 5
+
+    ### Progress bar (OSD volume / brightness) ###
+    progress_bar = true
+    progress_bar_height = 8
+    progress_bar_frame_width = 0
+    progress_bar_min_width = 180
+    progress_bar_max_width = 280
+    progress_bar_corner_radius = 4
+    progress_bar_corners = all
+    highlight = "#7aa2f7"
+
+    ### Appearance ###
+    indicate_hidden = yes
+    # Wayland transparency is handled via #RRGGBBAA hex colors for Hyprland blur
+    transparency = 0
+    frame_width = 1
+    frame_color = "#3b4261"
+    separator_height = 1
+    separator_color = frame
+    padding = 12
+    horizontal_padding = 14
+    text_icon_padding = 12
+    gap_size = 6
+    corner_radius = 12
+    corners = all
+    sort = yes
+
+    ### Typography ###
     font = FiraCode Nerd Font 10
-    line_height = 0
+    line_height = 2
+    markup = full
     format = "<b>%s</b>\n%b"
+    alignment = left
+    vertical_alignment = center
     show_age_threshold = 60
+    ellipsize = middle
     ignore_newline = no
     stack_duplicates = true
     hide_duplicate_count = false
     show_indicators = yes
+
+    ### Icons ###
+    enable_recursive_icon_lookup = true
+    icon_theme = "Papirus-Dark, Adwaita"
     icon_position = left
-    min_icon_size = 0
+    min_icon_size = 24
     max_icon_size = 32
+    icon_corner_radius = 4
+    icon_corners = all
+
+    ### History ###
     sticky_history = yes
     history_length = 20
+
+    ### Misc / Actions ###
+    dmenu = /usr/bin/rofi -dmenu -p "Notification"
     browser = /usr/bin/xdg-open
     always_run_script = true
     title = Dunst
     class = Dunst
-    corner_radius = 10
+    ignore_dbusclose = false
+    force_xwayland = false
+    force_xinerama = false
+
+    ### Mouse ###
+    mouse_left_click = close_current
+    mouse_middle_click = do_action, close_current
+    mouse_right_click = close_all
+
+[experimental]
+    per_monitor_dpi = false
+    pause_on_mouse_over = true
+    enable_pcre_regex = false
 
 [urgency_low]
-    background = "#1a1b26"
-    foreground = "#565f89"
-    frame_color = "#414868"
-    timeout = 10
+    background = "#16161ee6"
+    foreground = "#a9b1d6"
+    frame_color = "#292e42"
+    highlight = "#7aa2f7"
+    timeout = 4
 
 [urgency_normal]
-    background = "#1a1b26"
+    background = "#16161ee6"
     foreground = "#c0caf5"
-    frame_color = "#7aa2f7"
-    timeout = 10
+    frame_color = "#3b4261"
+    highlight = "#7aa2f7"
+    timeout = 6
 
 [urgency_critical]
-    background = "#1a1b26"
+    background = "#1a1b26f2"
     foreground = "#f7768e"
     frame_color = "#f7768e"
+    highlight = "#f7768e"
     timeout = 0
+
+[osd]
+    stack_tag = osd
+    timeout = 2
+    history_ignore = yes

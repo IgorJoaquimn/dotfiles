@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+<action>
+	<icon>utilities-terminal</icon>
+	<name>Open in Kitty</name>
+	<submenu></submenu>
+	<unique-id>1778026841072465-1</unique-id>
+	<command>kitty --directory %f</command>
+	<description>Open current folder in Kitty terminal</description>
+	<range></range>
+	<patterns>*</patterns>
+	<startup-notify/>
+	<directories/>
+</action>
+<action>
+	<icon>system-file-manager</icon>
+	<name>Open in Yazi</name>
+	<submenu></submenu>
+	<unique-id>1778026841072465-2</unique-id>
+	<command>kitty --directory %f -e yazi</command>
+	<description>Open current folder in Yazi terminal file manager</description>
+	<range></range>
+	<patterns>*</patterns>
+	<startup-notify/>
+	<directories/>
+</action>
+<action>
+	<icon>text-editor</icon>
+	<name>Open in Neovim</name>
+	<submenu></submenu>
+	<unique-id>1778026841072465-3</unique-id>
+	<command>kitty -e nvim %F</command>
+	<description>Edit selected file(s) in Neovim</description>
+	<range></range>
+	<patterns>*</patterns>
+	<startup-notify/>
+	<text-files/>
+	<other-files/>
+</action>
+<action>
+	<icon>edit-copy</icon>
+	<name>Copy Path</name>
+	<submenu></submenu>
+	<unique-id>1778026841072465-4</unique-id>
+	<command>printf '%s' %f | wl-copy</command>
+	<description>Copy selected path to Wayland clipboard</description>
+	<range></range>
+	<patterns>*</patterns>
+	<directories/>
+	<audio-files/>
+	<image-files/>
+	<other-files/>
+	<text-files/>
+	<video-files/>
+</action>
+</actions>

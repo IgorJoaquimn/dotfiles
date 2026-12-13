@@ -1,3 +1,7 @@
 .local.conf
 local.conf
 local.conf
+
+local.lua
+monitors.lua
+display-profiles.json

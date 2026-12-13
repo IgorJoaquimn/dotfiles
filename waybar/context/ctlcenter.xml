@@ -1,61 +1,78 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-<object class="GtkMenu" id="menu">
+  <object class="GtkMenu" id="menu">
     <child>
       <object class="GtkMenuItem" id="action-1">
-        <property name="label">Monitor system</property>
+        <property name="label"> Monitor system</property>
         <child type="submenu">
-            <object class="GtkMenu">
-                <child>
-                    <object class="GtkMenuItem" id="action-1-1">
-                        <property name="label">htop</property>
-                    </object>
-                </child>
-
-                <child>
-                    <object class="GtkMenuItem" id="action-1-2">
-                        <property name="label">btop</property>
-                    </object>
-                </child>
-            </object>
+          <object class="GtkMenu">
+            <child>
+              <object class="GtkMenuItem" id="action-1-1">
+                <property name="label">htop</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuItem" id="action-1-2">
+                <property name="label">btop</property>
+              </object>
+            </child>
+          </object>
         </child>
       </object>
     </child>
 
     <child>
       <object class="GtkMenuItem" id="action-4">
-        <property name="label">System</property>
+        <property name="label">󰐥 System</property>
         <child type="submenu">
-            <object class="GtkMenu">
-                <child>
-                    <object class="GtkMenuItem" id="action-4-3">
-                        <property name="label">󰜉 Restart</property>
-                    </object>
-                </child>
-
-                <child>
-                    <object class="GtkMenuItem" id="action-4-4">
-                        <property name="label">󰍃 Logout</property>
-                    </object>
-                </child>
-
-                <child>
-                    <object class="GtkMenuItem" id="action-4-5">
-                        <property name="label">󰐥 Shutdown</property>
-                    </object>
-                </child>
-            </object>
+          <object class="GtkMenu">
+            <child>
+              <object class="GtkMenuItem" id="action-4-1">
+                <property name="label">󰌾 Lock</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuItem" id="action-4-2">
+                <property name="label">󰤄 Suspend</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkSeparatorMenuItem" id="separator-system"/>
+            </child>
+            <child>
+              <object class="GtkMenuItem" id="action-4-3">
+                <property name="label">󰜉 Restart</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuItem" id="action-4-4">
+                <property name="label">󰍃 Logout</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuItem" id="action-4-5">
+                <property name="label">󰐥 Shutdown</property>
+              </object>
+            </child>
+          </object>
         </child>
       </object>
     </child>
 
-    <child><object class="GtkSeparatorMenuItem" id="separator"/></child>
+    <child>
+      <object class="GtkMenuItem" id="action-5">
+        <property name="label">󰐥 Power Menu</property>
+      </object>
+    </child>
+
+    <child>
+      <object class="GtkSeparatorMenuItem" id="separator"/>
+    </child>
 
     <child>
       <object class="GtkMenuItem" id="action-6">
         <property name="label"> Reload config</property>
       </object>
     </child>
-
-</object>
+  </object>
 </interface>

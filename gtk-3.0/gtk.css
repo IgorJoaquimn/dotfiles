@@ -1,0 +1,105 @@
+/* Tokyo Night / Linear-Geist polish scoped strictly to Thunar */
+
+.thunar .sidebar,
+.thunar .shortcuts-pane {
+    background-color: #16161e;
+    color: #a9b1d6;
+    border-right: 1px solid rgba(122, 162, 247, 0.14);
+}
+
+.thunar .sidebar row,
+.thunar .shortcuts-pane row {
+    padding: 4px 8px;
+    border-radius: 6px;
+    margin: 1px 6px;
+}
+
+.thunar .sidebar row:hover,
+.thunar .shortcuts-pane row:hover {
+    background-color: rgba(122, 162, 247, 0.08);
+    color: #c0caf5;
+}
+
+.thunar .sidebar row:selected,
+.thunar .shortcuts-pane row:selected {
+    background-color: rgba(122, 162, 247, 0.16);
+    color: #7aa2f7;
+}
+
+.thunar .standard-view,
+.thunar .view {
+    background-color: #1a1b26;
+    color: #c0caf5;
+}
+
+.thunar .standard-view:selected,
+.thunar .view:selected {
+    background-color: rgba(122, 162, 247, 0.20);
+    color: #c0caf5;
+}
+
+.thunar toolbar,
+.thunar .location-bar,
+.thunar .path-bar {
+    background-color: #16161e;
+    border-bottom: 1px solid rgba(122, 162, 247, 0.14);
+    padding: 3px 6px;
+}
+
+.thunar .path-bar button {
+    border-radius: 6px;
+    padding: 3px 8px;
+    color: #a9b1d6;
+    border: 1px solid transparent;
+    background-image: none;
+    box-shadow: none;
+}
+
+.thunar .path-bar button:hover {
+    background-color: rgba(122, 162, 247, 0.12);
+    color: #c0caf5;
+}
+
+.thunar .path-bar button:checked {
+    background-color: #24283b;
+    color: #7aa2f7;
+    border: 1px solid rgba(122, 162, 247, 0.22);
+}
+
+.thunar notebook > header {
+    background-color: #16161e;
+    border-bottom: 1px solid rgba(122, 162, 247, 0.14);
+}
+
+.thunar notebook > header tab {
+    color: #787c99;
+    padding: 4px 10px;
+    border-bottom: 2px solid transparent;
+}
+
+.thunar notebook > header tab:hover {
+    color: #c0caf5;
+}
+
+.thunar notebook > header tab:checked {
+    color: #7aa2f7;
+    border-bottom: 2px solid #7aa2f7;
+}
+
+.thunar statusbar {
+    background-color: #16161e;
+    color: #787c99;
+    border-top: 1px solid rgba(122, 162, 247, 0.12);
+    padding: 2px 8px;
+}
+
+.thunar scrollbar slider {
+    min-width: 6px;
+    min-height: 6px;
+    border-radius: 999px;
+    background-color: rgba(122, 162, 247, 0.22);
+}
+
+.thunar scrollbar slider:hover {
+    background-color: rgba(122, 162, 247, 0.40);
+}
